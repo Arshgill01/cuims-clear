@@ -69,3 +69,33 @@ device from the attendance it already stores. Founders also get two themes, Foun
 None of this is sent anywhere. Saving or copying the receipt or a Wrapped card makes an
 image on your device; sharing it is up to you. Uninstalling the extension removes all of it.
 
+
+## Grades, LMS deadlines and the attendance cards
+
+- **Grades.** The first time the Marks tab opens, or on Read grades, the extension reads
+  the student's own Result page on CUIMS once, paced like Marks View; opening Result on
+  CUIMS hands it over without a request. Only each semester's subjects, credits, grades,
+  SGPA and the CGPA are kept, in local extension storage; the name, photo and other
+  details on that page are not. The SGPA a semester needs is worked out on the device.
+- **LMS deadlines.** When the student opens the Due tab (or presses Refresh there), the
+  extension loads one `lms.cuchd.in` page in the browser's existing LMS session to get its
+  session key, and asks the LMS's own calendar service for the student's upcoming
+  assignments and quizzes, at most every two minutes. While an LMS page is open, that
+  page hands the session key over and the same service call is made at most every half
+  hour. The session key is not stored; the deadlines (activity, course, due time, link)
+  are kept in local extension storage. The extension never signs into the LMS by itself.
+  Add to calendar builds an .ics file on the device.
+- **Since you last looked** keeps a small local record of the attendance counts, leave
+  states and posted marks the student last saw, to show what changed. **Worth checking**
+  compares the stored class record with the stored leave and CU's calendar on the device.
+  Copy list puts that list on the clipboard only when the student presses it.
+- **Medical Leave.** On CUIMS's Medical Leave page the extension may fill the From and To
+  dates when the student presses Fill From and To. It never presses Proceed or Save and
+  never uploads anything.
+- **Toolbar badge.** The icon may show how many subjects are under the student's goal,
+  worked out from the stored attendance. It can be turned off in Settings.
+- **Page changes.** When a CUIMS page no longer has the controls the extension knows, it
+  keeps that page's structure (element ids, title and number of tables; no text or
+  values) locally so Copy details can include it in a report the student chooses to send.
+
+None of this is sent to the developer or anywhere else.
