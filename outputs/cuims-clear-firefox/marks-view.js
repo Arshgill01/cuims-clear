@@ -66,7 +66,7 @@
 
   function kindRows(subject) {
     return subject.kinds
-      .map((kind) => `<li><span>${esc(kind.label)}</span><span class="mk-kind-marks">${esc(M.round2(kind.got))}/${esc(M.round2(kind.max))}</span><span class="mk-kind-share">${esc(M.round2(kind.points))} of ${esc(M.round2(kind.weight))}</span></li>`)
+      .map((kind) => `<li><span>${esc(kind.label)}${kind.guessed ? '<span class="mk-guess" title="Not in CU\'s scheme: counted at its maximum"> *</span>' : ""}</span><span class="mk-kind-marks">${esc(M.round2(kind.got))}/${esc(M.round2(kind.max))}</span><span class="mk-kind-share">${esc(M.round2(kind.points))} of ${esc(M.round2(kind.weight))}</span></li>`)
       .join("");
   }
 
@@ -90,7 +90,7 @@
       : `<span class="line mk-quiet">${esc(LEFT_OUT[subject.reason] || "")}</span>`;
     const out = !subject.counts && subject.items.length ? `<p class="course-line mk-out">${esc(LEFT_OUT[subject.reason])}</p>` : "";
     const detail = subject.kinds.length
-      ? `<details class="mk-kinds" data-keep="${esc(subject.code || subject.title)}"><summary>How it adds up</summary><ul>${kindRows(subject)}</ul><p class="mk-kinds-raw">As listed on CUIMS: ${esc(M.round2(subject.raw.got))} of ${esc(M.round2(subject.raw.max))}</p>${current ? endTermLine(subject) : ""}</details>`
+      ? `<details class="mk-kinds" data-keep="${esc(subject.code || subject.title)}"><summary>How it adds up</summary><ul>${kindRows(subject)}</ul><p class="mk-kinds-raw">As listed on CUIMS: ${esc(M.round2(subject.raw.got))} of ${esc(M.round2(subject.raw.max))}</p><p class="mk-scheme">${esc(M.schemeNote(subject))}</p>${current ? endTermLine(subject) : ""}</details>`
       : "";
     return `<li class="course mk-course tone-${tone}${subject.counts ? "" : " is-out"}">
       <div class="course-top">

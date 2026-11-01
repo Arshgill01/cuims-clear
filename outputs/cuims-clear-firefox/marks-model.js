@@ -91,7 +91,9 @@
     }
     return [...groups.values()].map(({ fixed, sitting, ...group }) => {
       const weight = fixed ?? sitting;
-      return { ...group, weight, percent: (group.got / group.max) * 100, points: (group.got / group.max) * weight };
+      // A kind CU's scheme does not name: its share is a guess (its maximum).
+      const guessed = group.key.startsWith("other:");
+      return { ...group, weight, guessed, percent: (group.got / group.max) * 100, points: (group.got / group.max) * weight };
     });
   }
 
@@ -208,6 +210,9 @@
   const SPLITS = { theory: { internal: 40, external: 60 }, practical: { internal: 60, external: 40 } };
 
   function courseType(subject) {
+    // Aptitude and soft skills have quizzes and assignments too, but not a
+    // theory course's split.
+    if (isSkillCourse(subject)) return "skills";
     const keys = new Set(kindsOf((subject?.items || []).filter((item) => item && item.max > 0)).map((kind) => kind.key));
     const theory = ["mst", "surprise", "quiz", "assignment"].some((key) => keys.has(key));
     const practical = ["experiment", "lab-test"].some((key) => keys.has(key));
@@ -215,6 +220,21 @@
     if (practical) return "practical";
     if (theory) return "theory";
     return "";
+  }
+
+  // One line on how a subject's figure is made, for its "How it adds up".
+  const SCHEME_NOTES = {
+    theory: "Theory: CU's internal 40 (assignment 10, surprise test 4, quiz 4, MSTs 20, attendance 2), out of the kinds held so far. The end-term exam is the other 60.",
+    practical: "Practical: experiments share 40, lab tests and the rest count at their own maximum. The end-term practical is the other 40.",
+    hybrid: "Theory and lab in one course: each kind at its CU share, or its own maximum where CU's scheme has none. CU publishes no single split for these, so no end-term figure.",
+    skills: "Aptitude / Soft Skills: each kind counts at its own maximum. Whether it counts towards your result depends on your programme (the switch above).",
+  };
+
+  function schemeNote(subject) {
+    const type = courseType(subject);
+    const guessed = kindsOf((subject?.items || []).filter((item) => item && item.max > 0)).filter((kind) => kind.guessed).map((kind) => kind.label);
+    const base = SCHEME_NOTES[type] || "Each kind counts at its own maximum.";
+    return guessed.length ? `${base} Not in CU's scheme, so counted at its maximum: ${guessed.join(", ")}.` : base;
   }
 
   // What the end-term exam needs for a course total of each target, if the
@@ -339,6 +359,7 @@
   api.parseMarksPage = parseMarksPage;
   api.sessionName = sessionName;
   api.courseType = courseType;
+  api.schemeNote = schemeNote;
   api.endTermNeeds = endTermNeeds;
   api.SPLITS = SPLITS;
   api.GRADE_POINTS = GRADE_POINTS;

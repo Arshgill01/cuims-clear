@@ -1965,6 +1965,17 @@ input[role="switch"]:disabled {
   margin: 4px 0 0 -6px;
 }
 
+.mk-scheme {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.mk-guess {
+  color: var(--muted);
+}
+
 .mk-end {
   margin: 6px 0 0;
   line-height: 1.45;

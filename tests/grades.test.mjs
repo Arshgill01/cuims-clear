@@ -139,3 +139,21 @@ test("an open Result page hands over the grades and the CGPA only, once per chan
   assert.equal(read.cgpa, 8.28);
   assert.equal(read.semesters.length, 2);
 });
+
+test("every course in the real Marks View fixtures gets its type, and each says how its figure is made", () => {
+  const types = {};
+  for (const name of ["marks-current.html", "marks-previous.html"]) for (const subject of M.parseMarksPage(fixture(name)).subjects) types[subject.code] = M.courseType(subject);
+  assert.deepEqual(types, {
+    "24CSH-316": "hybrid", "24SMT-341": "theory", "24CST-302": "theory", "24TDT-312": "skills", "24TDP-311": "skills", "24CSP-304": "practical", "24CSP-305": "practical", "24CSH-301": "hybrid",
+    "24CST-208": "theory", "24CST-205": "theory", "24TDT-292": "skills", "24CST-211": "", "24CSH-206": "hybrid", "24CSH-207": "hybrid", "24TDP-291": "skills", "24CSP-210": "practical", "24CSP-209": "practical", "24CSR-208": "",
+  });
+  const current = M.parseMarksPage(fixture("marks-current.html")).subjects;
+  const soft = current.find((subject) => subject.code === "24TDP-311");
+  assert.equal(M.endTermNeeds(soft), null, "skills have no theory split");
+  assert.match(M.schemeNote(soft), /^Aptitude \/ Soft Skills: .* Not in CU's scheme, so counted at its maximum: Write X \(Soft Skills\), Presentation \(Soft Skills\)\.$/);
+  assert.match(M.schemeNote(current.find((subject) => subject.code === "24CSP-304")), /^Practical: experiments share 40/);
+  assert.match(M.schemeNote(current.find((subject) => subject.code === "24CSH-316")), /no end-term figure/);
+  const html = A.renderMarks({ current: "26271", sessions: { 26271: { label: "CurrentSession-26271", savedAt: 1, subjects: current } } }, {});
+  assert.match(html, /class="mk-guess"/);
+  assert.match(html, /class="mk-scheme">Theory: CU&#39;s internal 40|class="mk-scheme">Theory: CU's internal 40/);
+});
