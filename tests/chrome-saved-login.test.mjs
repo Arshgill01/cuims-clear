@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { contentSource } from "./content-source.mjs";
 
 const source = (name) => readFileSync(new URL(`../outputs/cuims-clear-chrome/${name}`, import.meta.url), "utf8");
+// The popup as popup.html loads it: its update notices and theme picker first.
+const popupSource = () => ["popup-updates.js", "popup-themes.js", "popup.js"].map(source).join("\n");
 
 function memoryStorage() {
   const map = new Map();
@@ -149,7 +151,7 @@ test("Chrome popup saves credentials and Clear login removes them without erasin
   };
   let saved;
   let removed;
-  vm.runInNewContext(source("popup.js"), {
+  vm.runInNewContext(popupSource(), {
     document: { querySelector: element, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ setAttribute() {}, append() {} }) },
     window: { clearTimeout() {}, setTimeout() {}, setInterval() {}, clearInterval() {} },
     CuimsAttendance: { buildAnalytics() { return null; }, renderAttendance() { return ""; }, buildForecast() { return null; }, renderForecast() { return ""; }, bindForecastCharts: () => ({ busy: () => false }), escapeHtml: (value) => String(value) },
@@ -205,7 +207,7 @@ test("Open CUIMS and Open LMS still open their tab when the background cannot be
         runtime.lastError = undefined;
       },
     };
-    vm.runInNewContext(source("popup.js"), {
+    vm.runInNewContext(popupSource(), {
       document: { querySelector: element, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ setAttribute() {}, append() {} }) },
       window: { clearTimeout() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, close: () => (closed = true) },
       setTimeout: (fn) => fn(),

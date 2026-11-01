@@ -25,7 +25,8 @@ test("Founding 100 is two founders-only themes, paper and black card, and the pi
   assert.equal(T.tokens("founders").signature, "founders");
   assert.equal(T.tokens("founders-black").signature, "black");
   const popup = readFileSync(new URL("../outputs/cuims-clear-firefox/popup.js", import.meta.url), "utf8");
-  assert.match(popup, /const locked = entry\.founders && !isFounder;/);
+  const picker = readFileSync(new URL("../outputs/cuims-clear-firefox/popup-themes.js", import.meta.url), "utf8");
+  assert.match(picker, /const locked = entry\.founders && !isFounder;/);
   assert.match(popup, /isFounder = stored\.founding\?\.founder === true;/);
 });
 

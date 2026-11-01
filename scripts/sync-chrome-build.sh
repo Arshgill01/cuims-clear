@@ -23,7 +23,7 @@ if ! grep -q '"captcha-solver.js"' "$CH/manifest.json" \
   exit 1
 fi
 
-for f in captcha-glyphs.js captcha-solver.js content.js popup.html popup.js popup.css \
+for f in captcha-glyphs.js captcha-solver.js content.js popup.html popup.js popup-updates.js popup-themes.js popup.css \
   attendance-parse.js academic-calendar.js attendance-model.js attendance-client.js attendance-daemon.js attendance-view.js attendance-bg.js keep-awake.js \
   lms-model.js lms.js lms.css lms-launch.js lms-boot.js lms-open.js lms-open-wrap.js themes.js theme-boot.js theme-bg.js cuims-theme.js \
   cuims-tidy.js cuims-tidy.css marks-model.js marks-view.js duty-leave.js medical-leave.js notices.js insights-model.js insights-view.js deadlines-model.js deadlines-view.js deadlines-bg.js deadlines-tab.js rate-nudge.js forecast-model.js forecast-view.js \
