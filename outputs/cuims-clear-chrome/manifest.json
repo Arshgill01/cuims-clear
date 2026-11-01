@@ -55,7 +55,8 @@
         "calendar-export.js",
         "marks-model.js",
         "cuims-tidy.js",
-        "duty-leave.js"
+        "duty-leave.js",
+        "medical-leave.js"
       ],
       "css": [
         "cuims-tidy.css",

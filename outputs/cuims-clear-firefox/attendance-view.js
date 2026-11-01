@@ -16,6 +16,8 @@
   // CUIMS's Duty Leave page; duty-leave.js takes it to External and fills
   // the form from the days the student was absent.
   const DUTY_LEAVE_URL = "https://students.cuchd.in/frmStudentApplyDutyLeave.aspx";
+  // medical-leave.js offers the recent days absent throughout.
+  const MEDICAL_LEAVE_URL = "https://students.cuchd.in/frmStudentMedicalLeaveApply.aspx";
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -128,7 +130,7 @@
       ${projection}
       <p class="leave-approved">Approved so far: ${escapeHtml(counted)}</p>
       ${low ? `<p class="leave-approved">${api.VDL_PER_SUBJECT} VDL per subject each semester · fewest left: ${escapeHtml(low.title)} (${low.leave.vdlLeft})</p>` : ""}
-      <a class="text-button leave-file" href="${DUTY_LEAVE_URL}" target="_blank" rel="noreferrer">File duty leave<span aria-hidden="true"> ↗</span></a>
+      <p class="leave-files"><a class="text-button leave-file" href="${DUTY_LEAVE_URL}" target="_blank" rel="noreferrer">File duty leave<span aria-hidden="true"> ↗</span></a><a class="text-button leave-file" href="${MEDICAL_LEAVE_URL}" target="_blank" rel="noreferrer">File medical leave<span aria-hidden="true"> ↗</span></a></p>
     </section>`;
   }
 

@@ -2097,6 +2097,17 @@ html:not(.cc-tidy) .cc-score {
   color: var(--o-muted);
 }
 
+/* Medical Leave (medical-leave.js) reuses the card: its rows are a count,
+   the subject and a tag, with nothing to tick. */
+.cc-ml .cc-dl-lecture {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  cursor: default;
+}
+
+.cc-ml .cc-dl-lecture:hover {
+  background: none;
+}
+
 .cc-dl-field {
   display: grid !important;
   gap: 6px;

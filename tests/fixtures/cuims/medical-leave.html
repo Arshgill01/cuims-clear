@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- CUIMS's Medical Leave page (frmStudentMedicalLeaveApply.aspx), markup as
+     served on 1 Nov 2026: the history and subjects tabs, then the From/To
+     form whose Proceed (BtnVerifyML) opens the rest. Every value invented. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Medical Leave</title></head>
+<body>
+<form method="post" action="./frmStudentMedicalLeaveApply.aspx" id="form1">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs" />
+<div id="uims_sidebar"><ul class="nav" id="menu-content"><li><a href="StudentHome.aspx">Home</a></li><li><a href="frmStudentMedicalLeaveApply.aspx">Medical Leave</a></li></ul></div>
+<div class="main-content">
+<table width="100%"><tbody><tr><td>
+<div id="ContentPlaceHolder1_TabContainer1" class="ajax__tab_xp ajax__tab_container ajax__tab_default">
+  <div id="ContentPlaceHolder1_TabContainer1_header" class="ajax__tab_header">
+    <span id="__tab_Tab1" class="ajax__tab_tab">Student Basic Details</span>
+    <span id="__tab_Tab2" class="ajax__tab_tab">Student Subjects</span>
+    <span id="__tab_Tab3" class="ajax__tab_tab">Medical Leave History</span>
+  </div>
+  <div class="ajax__tab_body">
+    <div id="Tab2" class="ajax__tab_panel" style="display:none;visibility:hidden;">
+      <table id="gvStuSubjects"><tbody>
+        <tr><th scope="col">SrNo</th><th scope="col">Subject</th><th scope="col">Section</th><th scope="col">Group</th></tr>
+        <tr><td>1</td><td>24CST-302 (Computer Networks)</td><td>24BCS_KRG-601A</td><td>A</td></tr>
+      </tbody></table>
+    </div>
+    <div id="Tab3" class="ajax__tab_panel" style="display:none;visibility:hidden;">
+      <div>
+        <table cellspacing="0" rules="all" border="1" id="gvMlHistory" style="width:100%;border-collapse:collapse;"><tbody>
+          <tr><th scope="col">SrNo</th><th scope="col">FromDate</th><th scope="col">ToDate</th><th scope="col">ReasonOfML</th><th scope="col">Session</th><th scope="col">EntryDate</th><th scope="col">Status</th><th scope="col">&nbsp;</th></tr>
+          <tr>
+            <td><span id="lblSrNo">1</span></td>
+            <td><span id="lblFromDate">{{ML_FROM}}</span></td>
+            <td><span id="lblToDate">{{ML_TO}}</span></td>
+            <td><span id="lblReasonOfML">Fever</span></td>
+            <td><span id="lblSession">26271</span></td>
+            <td><span id="lblEntryDate">{{ML_TO}}</span></td>
+            <td><span id="lblStatus">Medical Leave is Approved</span></td>
+            <td><div><input type="hidden" name="ctl00$ContentPlaceHolder1$TabContainer1$Tab3$gvMlHistory$ctl02$hfMdId" id="hfMdId" value="x" /></div><span id="lblCancelReason" style="color:Red;font-size:10px;"></span></td>
+          </tr>
+        </tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="ContentPlaceHolder1_divStatusMessage"></div>
+<div id="tdForm">
+  <table id="ContentPlaceHolder1_Dselection" width="100%" align="center"><tbody>
+    <tr>
+      <td align="right" style="width: 10%">Applying From Date</td>
+      <td align="left" style="width: 25%"><input name="ctl00$ContentPlaceHolder1$txtFromDate" type="text" id="txtFromDate" class="dtPicker" autocomplete="off" /></td>
+      <td align="right" style="width: 10%">Applying To Date</td>
+      <td align="left" style="width: 25%"><input name="ctl00$ContentPlaceHolder1$txtToDate" type="text" id="txtToDate" class="dtPicker" autocomplete="off" /></td>
+      <td style="width: 10%">
+        <input type="submit" name="ctl00$ContentPlaceHolder1$BtnVerifyML" value="Proceed" id="BtnVerifyML" />
+        <input type="submit" name="ctl00$ContentPlaceHolder1$btnFinalProceed" value="Proceed" id="btnFinalProceed" style="display: none" />
+      </td>
+    </tr>
+    <tr><td colspan="5" class="text-center"><div id="ContentPlaceHolder1_tblErrrorMessage" style="color: red; font-weight: bold"></div></td></tr>
+  </tbody></table>
+</div>
+<div id="divStudentBasicDetails" style="width: 900px; margin: 0 auto"></div>
+</td></tr></tbody></table>
+</div>
+<input type="hidden" name="ctl00$ContentPlaceHolder1$hfFtype" id="hfFtype" />
+<script>
+  // Proceed is a postback on CUIMS; here it only records that it was pressed.
+  window.__proceeded = 0;
+  document.getElementById("BtnVerifyML").addEventListener("click", function (event) { event.preventDefault(); window.__proceeded += 1; });
+</script>
+</form>
+</body>
+</html>

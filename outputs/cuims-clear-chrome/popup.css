@@ -1317,6 +1317,13 @@ input[role="switch"]:disabled {
   text-decoration: none;
 }
 
+.leave .leave-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-left: -6px;
+}
+
 /* Since you last looked, and absences worth checking (insights-view.js). */
 .insight-list {
   display: grid;
