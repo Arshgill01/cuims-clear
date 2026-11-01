@@ -21,6 +21,10 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
   `CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" FIREFOX_BIN=/Applications/Firefox.app/Contents/MacOS/firefox npm test`
 - Browser tests serve fixtures at real CUIMS URLs through request interception;
   screenshots go to the ignored `work/e2e/results/`.
+- CI (`.github/workflows/ci.yml`) runs on every PR and push to main: unit tests,
+  real-browser tests (Chrome + Firefox on Ubuntu), a sync-drift check (fails if
+  `npm run sync` changes the Chrome build), manifest version parity, and
+  `web-ext lint` (pinned) on the Firefox build. Run the same locally before a PR.
 - Live checks against real CUIMS use `.env` (`CUIMS_UID`, `CUIMS_PASSWORD`) and
   disposable profiles; see `work/e2e/README.md`. Keep page loads at least six to
   eight seconds apart, never submit forms on CUIMS, and delete raw captures and
