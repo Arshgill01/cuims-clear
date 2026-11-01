@@ -109,6 +109,9 @@ let forecastUi = { day: "", expanded: "", calendar: { open: false, month: "", fo
 // Marks View as the background keeps it (attendanceExamMarks), when the
 // student last asked for it, and the Aptitude & Soft Skills switch.
 let marks = { saved: null, wantedAt: 0, includeSkills: true };
+// The Result page as the background keeps it (attendanceResult), and when
+// the Marks tab last asked for it.
+let grades = { saved: null, wantedAt: 0 };
 let marksUi = { session: "" };
 let autoMarksRead = false;
 // The leave applications the background keeps (attendanceLeaves), and the
@@ -429,7 +432,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["insightsCopy", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["insightsCopy", "resultRefresh", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -622,6 +625,12 @@ function marksWaiting() {
   return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0) && Date.now() - wanted < 10 * 60 * 1000;
 }
 
+function gradesWaiting() {
+  const saved = grades.saved || {};
+  const wanted = Number(grades.wantedAt || 0);
+  return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0) && Date.now() - wanted < 10 * 60 * 1000;
+}
+
 function paintMarks() {
   const status = attendance.status || {};
   const working = readWorking();
@@ -631,6 +640,8 @@ function paintMarks() {
     nextRefreshAt: attendance.nextRefreshAt,
     session: marksUi.session,
     includeSkills: marks.includeSkills,
+    result: grades.saved,
+    resultWaiting: gradesWaiting(),
     waiting: marksWaiting(),
     error: working ? "" : attendance.error || status.error || "",
     code: working ? "" : attendance.code || status.code || "",
@@ -646,12 +657,14 @@ function paintData() {
   return readWorking();
 }
 
-// A refresh that also reads Marks View: the ask goes first, so the read
-// that follows sees it.
-function fetchMarks() {
+// A refresh that also reads Marks View (and Result, the first time or when
+// asked): the ask goes first, so the read that follows sees it.
+function fetchMarks({ result = !grades.saved?.savedAt && !grades.saved?.triedAt, marksToo = true } = {}) {
   if (Date.now() < Number(attendance.nextRefreshAt || 0)) return;
-  marks.wantedAt = Date.now();
-  chrome.storage.local.set({ marksWantedAt: marks.wantedAt }, fetchAttendance);
+  const ask = {};
+  if (marksToo) ask.marksWantedAt = marks.wantedAt = Date.now();
+  if (result) ask.resultWantedAt = grades.wantedAt = Date.now();
+  chrome.storage.local.set(ask, fetchAttendance);
 }
 
 function fetchAttendance() {
@@ -801,6 +814,10 @@ function shiftDay(key, days) {
 views.marks.addEventListener("click", (event) => {
   if (event.target.closest("[data-marks-refresh]")) {
     fetchMarks();
+    return;
+  }
+  if (event.target.closest("[data-result-refresh]")) {
+    fetchMarks({ result: true, marksToo: false });
     return;
   }
   const session = event.target.closest("[data-marks-session]");
@@ -993,8 +1010,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.attendanceLeaves) leavesSaved = changes.attendanceLeaves.newValue || null;
   if (changes.attendanceExamMarks) marks.saved = changes.attendanceExamMarks.newValue || null;
   if (changes.marksWantedAt) marks.wantedAt = Number(changes.marksWantedAt.newValue || 0);
+  if (changes.attendanceResult) grades.saved = changes.attendanceResult.newValue || null;
+  if (changes.resultWantedAt) grades.wantedAt = Number(changes.resultWantedAt.newValue || 0);
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
-  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.marksIncludeSkills) paintData();
+  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.marksIncludeSkills) paintData();
   // A switch flipped elsewhere (the LMS page's own Original view button).
   let flipped = false;
   for (const key of Object.keys(SWITCH_DEFAULTS)) {
@@ -1408,6 +1427,8 @@ chrome.storage.local.get(
     seenBaseline: null,
     attendanceExamMarks: null,
     marksWantedAt: 0,
+    attendanceResult: null,
+    resultWantedAt: 0,
     marksIncludeSkills: true,
     forecastEnd: "",
     academicCalendar: "auto",
@@ -1432,6 +1453,7 @@ chrome.storage.local.get(
     leavesSaved = stored.attendanceLeaves;
     seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
+    grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;
     attendance.nextRefreshAt = refreshAt(stored.attendanceLastAttemptAt, stored.attendanceBackoffUntil);

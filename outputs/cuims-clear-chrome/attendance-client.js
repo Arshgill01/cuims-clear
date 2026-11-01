@@ -11,6 +11,7 @@
   const TIMETABLE = "/frmMyTimeTable.aspx";
   const DATESHEET = "/frmStudentDatesheet.aspx";
   const MARKS_VIEW = "/frmStudentMarksView.aspx";
+  const RESULT = "/result.aspx";
   // CUIMS finishes a login in the browser: LandingPage.aspx calls this, and
   // until it runs the session has no menu rights, so every inner page
   // (attendance, timetable) redirects to error.html.
@@ -322,6 +323,14 @@
     return root.CuimsMarks.parseMarksPage(checkShape("marks", page).html);
   }
 
+  // Result (Regular) opens on the final result: every semester's grades,
+  // SGPA and the CGPA in one GET.
+  async function readResult(request) {
+    const page = await optionalPage(request, url(RESULT));
+    if (!root.CuimsMarks) throw coded("report-shape");
+    return root.CuimsMarks.parseResultPage(checkShape("result", page).html);
+  }
+
   const LEAVE_PAGES = { dl: "/frmStudentApplyDutyLeave.aspx", ml: "/frmStudentMedicalLeaveApply.aspx" };
 
   // Since October 2026 the Duty Leave page opens on its Internal (events)
@@ -436,6 +445,7 @@
   api.readLeavePage = readLeavePage;
   api.readDateSheet = readDateSheet;
   api.readExamMarks = readExamMarks;
+  api.readResult = readResult;
   api.LEAVE_PAGES = LEAVE_PAGES;
   api.checkShape = checkShape;
   api.hasEmptyMenu = hasEmptyMenu;

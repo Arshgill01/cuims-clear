@@ -200,6 +200,116 @@
     return { sessions, session, subjects };
   }
 
+  // ---- course type and the end-term exam ----
+
+  // CU's split of a course's 100 marks (System of Evaluation): theory is 40
+  // internal and 60 in the end-term exam, practical 60 and 40. A course with
+  // both MSTs and experiments (hybrid) has no single split, so it gets none.
+  const SPLITS = { theory: { internal: 40, external: 60 }, practical: { internal: 60, external: 40 } };
+
+  function courseType(subject) {
+    const keys = new Set(kindsOf((subject?.items || []).filter((item) => item && item.max > 0)).map((kind) => kind.key));
+    const theory = ["mst", "surprise", "quiz", "assignment"].some((key) => keys.has(key));
+    const practical = ["experiment", "lab-test"].some((key) => keys.has(key));
+    if (theory && practical) return "hybrid";
+    if (practical) return "practical";
+    if (theory) return "theory";
+    return "";
+  }
+
+  // What the end-term exam needs for a course total of each target, if the
+  // rest of the internal marks go as they have so far (the internal is the
+  // subject's weighted percentage of its internal share). `null` when the
+  // split is unknown; per target, `need` is marks out of the exam's maximum,
+  // 0 when the internal alone gets there, and `reach` false when even full
+  // marks would not.
+  function endTermNeeds(subject, targets = [40, 60, 75, 90]) {
+    const score = subject?.kinds ? subject : scoreSubject(subject);
+    const split = SPLITS[courseType(subject)];
+    if (!split || score.percent == null) return null;
+    const internal = (score.percent / 100) * split.internal;
+    return {
+      type: courseType(subject),
+      internalMax: split.internal,
+      external: split.external,
+      internal,
+      targets: targets.map((total) => {
+        const need = Math.max(0, Math.ceil(total - internal - 1e-9));
+        return { total, need, reach: need <= split.external };
+      }),
+    };
+  }
+
+  // ---- Result (result.aspx): grades, SGPA and CGPA ----
+
+  // CU's ten-point letters. Checked against a real transcript: every
+  // semester's SGPA and the CGPA come out exactly with these.
+  const GRADE_POINTS = { O: 10, "A+": 10, A: 9, "B+": 8, B: 7, "C+": 6, C: 5, D: 4, P: 4, F: 0 };
+
+  function gradePoints(grade) {
+    const key = clean(grade).toUpperCase();
+    return key in GRADE_POINTS ? GRADE_POINTS[key] : null;
+  }
+
+  // Each semester block: "Semester : 4  SGPA : 7.74", then a table of
+  // subject code, name, credits and grade. CGPA sits above them.
+  function parseResultPage(html) {
+    const source = String(html || "");
+    const cgpa = number(text(source.match(/id="[^"]*_lblCGPA"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
+    const semesters = [];
+    for (const part of source.split(/id="[^"]*dlResult_div_sticky_\d+"/i).slice(1)) {
+      const sem = number(text(part.match(/_lblSem_\d+"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
+      const sgpa = number(part.match(/SGPA\s*:\s*([\d.]+)/i)?.[1] || "");
+      const courses = [];
+      for (const [, row] of part.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => text(cell[1]));
+        if (cells.length < 4) continue;
+        const credits = number(cells[2]);
+        if (credits == null) continue;
+        courses.push({ code: cells[0].toUpperCase(), title: cells[1], credits, grade: cells[3] });
+      }
+      if (sem != null || courses.length) semesters.push({ sem, sgpa, courses });
+    }
+    return { cgpa, semesters: semesters.sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0)) };
+  }
+
+  // Credits that carry a grade point ("Qualified" and the like do not).
+  function gradedCredits(courses) {
+    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+  }
+
+  function pointsOf(courses) {
+    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) ?? 0) * (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+  }
+
+  // The SGPA this semester needs for each target CGPA, over `credits` this
+  // semester (by default the last semester's). Answers the CGPA CUIMS
+  // states (or the one the grades give), the credits counted so far, and
+  // per target the SGPA needed and whether 10 can reach it.
+  function cgpaPlan(result, { credits = 0, targets = [] } = {}) {
+    const semesters = result?.semesters || [];
+    const done = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
+    if (!(done > 0)) return null;
+    const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / done;
+    const cgpa = result.cgpa ?? computed;
+    const last = semesters.at(-1);
+    const now = credits > 0 ? credits : gradedCredits(last?.courses);
+    if (!(now > 0)) return null;
+    const step = (value) => Math.round(value * 100) / 100;
+    const wanted = targets.length ? targets : [cgpa, ...[0.1, 0.25, 0.5].map((up) => step(cgpa + up))].filter((value, index, all) => value <= 10 && all.indexOf(value) === index);
+    return {
+      cgpa,
+      computed,
+      credits: done,
+      now,
+      basis: credits > 0 ? "given" : `semester ${last?.sem ?? ""}`.trim(),
+      targets: wanted.map((target) => {
+        const sgpa = (target * (done + now) - cgpa * done) / now;
+        return { target, sgpa: Math.max(0, sgpa), reach: sgpa <= 10 + 1e-9 };
+      }),
+    };
+  }
+
   // "CurrentSession-26271" -> "Current session"
   function sessionName(session) {
     const label = String(session?.label || "");
@@ -228,6 +338,14 @@
   api.parseSessions = parseSessions;
   api.parseMarksPage = parseMarksPage;
   api.sessionName = sessionName;
+  api.courseType = courseType;
+  api.endTermNeeds = endTermNeeds;
+  api.SPLITS = SPLITS;
+  api.GRADE_POINTS = GRADE_POINTS;
+  api.gradePoints = gradePoints;
+  api.parseResultPage = parseResultPage;
+  api.gradedCredits = gradedCredits;
+  api.cgpaPlan = cgpaPlan;
   api.formatPercent = formatPercent;
   api.round2 = round2;
   api.band = band;

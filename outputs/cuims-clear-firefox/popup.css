@@ -1793,6 +1793,117 @@ input[role="switch"]:disabled {
   letter-spacing: -0.02em;
 }
 
+/* Grades: CGPA, SGPA by semester, what this semester needs. */
+.mk-grades .section-head .text-button {
+  margin-right: -6px;
+}
+
+.mk-grades-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 6px;
+}
+
+.mk-cgpa {
+  display: grid;
+  margin: 0 !important;
+  line-height: 1.1 !important;
+}
+
+.mk-cgpa span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.mk-cgpa b {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.mk-cgpa small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.mk-sems {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 58px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-sems li {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  height: 100%;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-sems li span:last-child {
+  color: var(--muted);
+}
+
+.mk-sem-bar {
+  align-self: end;
+  width: 14px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.mk-plan {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+}
+
+.mk-plan li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mk-plan strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.leave .mk-grades-note {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.mk-grades > .text-button {
+  margin: 4px 0 0 -6px;
+}
+
+.mk-end {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+.mk-end > span:first-child {
+  font-weight: 650;
+}
+
+.mk-end-note {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
 .mk-skills {
   margin: 0 0 8px;
   padding: 6px 11px;

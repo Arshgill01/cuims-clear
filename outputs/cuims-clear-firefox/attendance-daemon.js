@@ -115,6 +115,8 @@
     attendanceDateSheet: null,
     attendanceExamMarks: null,
     marksWantedAt: 0,
+    attendanceResult: null,
+    resultWantedAt: 0,
     academicCalendar: "auto",
     attendanceRequests: [],
     attendanceSessionRequests: [],
@@ -142,7 +144,7 @@
   const PAGE_KEYS = { tabPageAt: 0, tabMenuOkAt: 0, pagesPausedUntil: 0, pagesPausedAt: 0, tabLimitedAt: 0 };
 
   // Everything read for one student. A different saved UID starts over.
-  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceMeta", "attendanceStatus"];
+  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "attendanceMeta", "attendanceStatus"];
 
   // A refusal the background met (pagesPausedUntil) or a CUIMS tab met
   // (tabLimitedAt: error.html or an empty menu) holds pages, unless a CUIMS
@@ -845,6 +847,48 @@
       return saveExamMarks(await storage.get(DEFAULTS), page, false);
     }
 
+    // ---- Result (grades, SGPA, CGPA) ----
+
+    // Like Marks View: read only when the Marks tab asks (resultWantedAt),
+    // and taken for free whenever the student opens Result on CUIMS.
+    function resultDue(state) {
+      const saved = state.attendanceResult || {};
+      const wanted = Number(state.resultWantedAt || 0);
+      return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0);
+    }
+
+    async function saveResult(state, read, tried) {
+      const next = { cgpa: read.cgpa, semesters: read.semesters, savedAt: now(), triedAt: tried ? now() : Number(state.attendanceResult?.triedAt || 0) };
+      state.attendanceResult = next;
+      await storage.set({ attendanceResult: next });
+      return next;
+    }
+
+    async function readResultPage(state, request, onStep) {
+      await onStep("Reading your grades…");
+      try {
+        const read = await client.readResult(request);
+        await markPageServed(state);
+        await noteShape("result", true);
+        return { result: await saveResult(state, read, true), outcome: "ok" };
+      } catch (error) {
+        if (error.code === "portal-busy") throw error;
+        const outcome = await optionalOutcome(state, error);
+        if (outcome === "failed") {
+          state.attendanceResult = { ...(state.attendanceResult || {}), triedAt: now() };
+          await storage.set({ attendanceResult: state.attendanceResult });
+        }
+        return { result: state.attendanceResult, outcome };
+      }
+    }
+
+    async function readResultUpdate(html) {
+      const read = root.CuimsMarks?.parseResultPage(html);
+      if (!read || (!read.semesters.length && read.cgpa == null)) return null;
+      await noteShape("result", true);
+      return saveResult(await storage.get(DEFAULTS), read, false);
+    }
+
     // ---- optional pages ----
 
     // The session was last seen signed out, and no CUIMS tab has shown its
@@ -882,6 +926,7 @@
       if (!done.has("timetable") && !timetableOf(state).slots.length && timetableDue(state, meta)) return "first-timetable";
       // Asked for on the Marks tab, so it goes ahead of the routine pages.
       if (!done.has("marks") && examMarksDue(state)) return "marks";
+      if (!done.has("result") && resultDue(state)) return "result";
       const leave = dueLeave(currentLeaves(state));
       if (leave && !done.has(leave)) return leave;
       const other = leave === "dl" ? "ml" : leave === "ml" ? "dl" : "";
@@ -905,6 +950,10 @@
       if (which === "marks") {
         const { examMarks, outcome } = await readExamMarksPage(state, paced, onStep);
         return { outcome, found: { examMarks } };
+      }
+      if (which === "result") {
+        const { result, outcome } = await readResultPage(state, paced, onStep);
+        return { outcome, found: { result } };
       }
       const { leaves, outcome } = await readLeave(state, paced, which, onStep);
       return { outcome, found: { leaves } };
@@ -930,7 +979,7 @@
         done.add(which === "first-timetable" ? "timetable" : which);
         // Pages the student is waiting on (a first timetable, marks they
         // asked for) keep a minute from a tab's last page, not five.
-        const waitedOn = which === "first-timetable" || which === "marks";
+        const waitedOn = which === "first-timetable" || which === "marks" || which === "result";
         const gap = waitedOn ? FIRST_TIMETABLE_GAP_MS : PAGE_GAP_MS;
         // The first page also keeps five minutes from the background's own
         // last page (not after a sign-in of this read); later ones six seconds.
@@ -1241,6 +1290,10 @@
       return exclusive(() => readExamMarksUpdate(html));
     }
 
+    function ingestResultPage(html) {
+      return exclusive(() => readResultUpdate(html));
+    }
+
     // The saved UID changed: drop the last student's reads right away.
     function checkStudent() {
       return exclusive(async () => {
@@ -1248,7 +1301,7 @@
       });
     }
 
-    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, noteTabPage, checkStudent };
+    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, ingestResultPage, noteTabPage, checkStudent };
   }
 
   api.DAEMON_DEFAULTS = DEFAULTS;

@@ -1055,6 +1055,7 @@ function scanPage() {
     shareTimetablePage();
     shareDateSheetPage();
     shareMarksPage();
+    shareResultPage();
   }
 
   if (TEST_PAGE_RE.test(location.pathname)) return;
@@ -1147,6 +1148,22 @@ function shareMarksPage() {
   marksShared = text;
   try {
     chrome.runtime.sendMessage({ type: "cuims-clear:marks-page", html: (select ? select.outerHTML : "") + copy.outerHTML });
+  } catch {}
+}
+
+// Opening Result on CUIMS hands the grades to the Marks tab: the semesters'
+// table and the CGPA only, never the name, photo or UID beside them.
+let resultShared = null;
+function shareResultPage() {
+  if (!isTopFrame() || !/\/result\.aspx$/i.test(location.pathname)) return;
+  const grid = document.querySelector('table[id$="_dlResult"]');
+  const cgpa = document.querySelector('span[id$="_lblCGPA"]');
+  if (!grid) return;
+  const text = `${cgpa?.textContent || ""}|${grid.textContent}`;
+  if (text === resultShared) return;
+  resultShared = text;
+  try {
+    chrome.runtime.sendMessage({ type: "cuims-clear:result-page", html: (cgpa ? cgpa.outerHTML : "") + grid.outerHTML });
   } catch {}
 }
 
