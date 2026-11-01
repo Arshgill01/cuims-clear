@@ -363,9 +363,34 @@ bindOpenLink(document.querySelector(".lms-open-link"), "cuims-clear:launch-lms",
 // or attendance.
 const copyDiagnostics = document.querySelector("#copy-diagnostics");
 let diagTimer;
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {}
+    area.remove();
+    return copied;
+  }
+}
+
+// Pages CUIMS served in a shape the parsers did not know: ids only.
+function shapeReport(shapes) {
+  const time = (value) => (Number(value) > 0 ? new Date(Number(value)).toISOString() : "");
+  return Object.fromEntries(Object.entries(shapes && typeof shapes === "object" ? shapes : {}).map(([kind, entry]) => [kind, { okAt: time(entry?.okAt), badAt: time(entry?.badAt), ...(entry?.fingerprint ? { fingerprint: entry.fingerprint } : {}) }]));
+}
+
 copyDiagnostics?.addEventListener("click", () => {
   const clocks = ["pagesPausedUntil", "pagesPausedAt", "tabLimitedAt", "tabMenuOkAt", "tabPageAt", "attendancePageAt", "sessionCheckedAt", "attendanceBackoffUntil", "attendanceLastAttemptAt", "bgSignInOkAt"];
-  chrome.storage.local.get({ cuimsJournal: [], pagesPauseStreak: 0, sessionAlive: false, attendanceFailStreak: 0, attendanceStatus: null, ...Object.fromEntries(clocks.map((key) => [key, 0])) }, async (stored) => {
+  chrome.storage.local.get({ cuimsJournal: [], cuimsPageShapes: {}, pagesPauseStreak: 0, sessionAlive: false, attendanceFailStreak: 0, attendanceStatus: null, ...Object.fromEntries(clocks.map((key) => [key, 0])) }, async (stored) => {
     const time = (value) => (Number(value) > 0 ? new Date(Number(value)).toISOString() : "");
     const report = {
       version: chrome.runtime.getManifest().version,
@@ -378,23 +403,10 @@ copyDiagnostics?.addEventListener("click", () => {
         failStreak: stored.attendanceFailStreak,
         status: stored.attendanceStatus?.code || "",
       },
+      pages: shapeReport(stored.cuimsPageShapes),
       log: (Array.isArray(stored.cuimsJournal) ? stored.cuimsJournal : []).map((entry) => ({ ...entry, at: time(entry.at) })),
     };
-    const text = JSON.stringify(report, null, 1);
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = text;
-      document.body.append(area);
-      area.select();
-      try {
-        copied = document.execCommand("copy");
-      } catch {}
-      area.remove();
-    }
+    const copied = await copyText(JSON.stringify(report, null, 1));
     copyDiagnostics.textContent = copied ? "Copied" : "Could not copy";
     window.clearTimeout(diagTimer);
     diagTimer = window.setTimeout(() => (copyDiagnostics.textContent = "Copy"), 2500);

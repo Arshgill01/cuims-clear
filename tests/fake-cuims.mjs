@@ -110,13 +110,16 @@ export function fakeCuims({
   medicalLeaves = [],
   dateSheet = [],
   marksView = "",
+  // Path (lowercase) -> HTML served in place of the page above: a page
+  // CUIMS redesigned, say.
+  pages = {},
 } = {}) {
   // `landed`: CUIMS gives a session menu rights only once the browser's
   // LandingPage step has called ShowLandingPage. Before that, every inner page
   // redirects to error.html.
   // `summary` is GetReport's answer; tests move its counts the way CUIMS
   // does when a mark is posted or a leave is decided.
-  const state = { landed, limited, limitedHits: 0, landingCalls: 0, cookiedReports: 0, leavePageLoads: 0, dateSheetLoads: 0, dateSheet, marksLoads: 0, marksView, signedIn, requests: [], uidPosts: 0, loginPosts: 0, captchaReads: 0, attendanceLoads: 0, loginPageLoads: 0, reportId, summary: SUMMARY.map((row) => ({ ...row })) };
+  const state = { pages, landed, limited, limitedHits: 0, landingCalls: 0, cookiedReports: 0, leavePageLoads: 0, dateSheetLoads: 0, dateSheet, marksLoads: 0, marksView, signedIn, requests: [], uidPosts: 0, loginPosts: 0, captchaReads: 0, attendanceLoads: 0, loginPageLoads: 0, reportId, summary: SUMMARY.map((row) => ({ ...row })) };
 
   async function fetchImpl(target, options = {}) {
     const url = new URL(target);
@@ -201,6 +204,7 @@ export function fakeCuims({
       }
       return response(url.href, 200, ATTENDANCE_PAGE.replace("RID+/=", state.reportId));
     }
+    if (state.pages[path] != null) return response(url.href, 200, state.pages[path]);
     if (path === "/frmmytimetable.aspx") return response(url.href, 200, TIMETABLE_HTML);
     if (path === "/frmstudentapplydutyleave.aspx") {
       state.leavePageLoads += 1;

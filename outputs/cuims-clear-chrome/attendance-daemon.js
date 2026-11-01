@@ -512,6 +512,7 @@
       try {
         const fresh = await client.readTimetable(request);
         await markPageServed(state);
+        await noteShape("timetable", true);
         if (fresh.length) {
           await saveTimetable(state, fresh, meta);
           return { slots: fresh, outcome: "ok" };
@@ -534,11 +535,36 @@
       return { slots: saved.slots, outcome: "failed" };
     }
 
+    // ---- page shapes ----
+
+    // Per page: when it last parsed as the page we know, when it last came
+    // back unrecognised, and that page's skeleton (ids only). The popup says
+    // so while the last answer was unrecognised (cuimsPageShapes).
+    async function noteShape(kind, ok, fingerprint) {
+      if (!kind) return;
+      const { cuimsPageShapes } = await storage.get({ cuimsPageShapes: {} });
+      const shapes = cuimsPageShapes && typeof cuimsPageShapes === "object" ? cuimsPageShapes : {};
+      const entry = { ...(shapes[kind] || {}) };
+      if (ok) {
+        if (entry.okAt && !(Number(entry.badAt || 0) > Number(entry.okAt)) && now() - Number(entry.okAt) < HOUR) return;
+        entry.okAt = now();
+      } else {
+        entry.badAt = now();
+        entry.fingerprint = fingerprint || null;
+        note({ by: "bg", path: fingerprint?.path || "", result: "page-shape" });
+      }
+      await storage.set({ cuimsPageShapes: { ...shapes, [kind]: entry } });
+    }
+
     // What an optional page's failure means for the read: "stop" (a tab is
     // in use, our own budget), "refused" (CUIMS refused it: pages pause),
     // "signed-out" (worth one sign-in), or "failed" (this page waits for its
-    // retry).
+    // retry). A page CUIMS redesigned is "failed": kept, said, tried again.
     async function optionalOutcome(state, error) {
+      if (error.code === "page-shape") {
+        await noteShape(error.detail?.kind, false, error.detail?.fingerprint);
+        return "failed";
+      }
       if (error.code === "yield" || error.code === "tab-login" || error.code === "busy" || error.code === "cancelled") return "stop";
       if (error.code === "page-limit") {
         await pausePages(state);
@@ -653,6 +679,7 @@
       try {
         const applications = await client.readLeavePage(request, which);
         await markPageServed(state);
+        await noteShape(which, true);
         leaves = await mergeLeaves(leaves, which, applications);
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -674,6 +701,7 @@
       if (!client.LEAVE_PAGES[which]) return null;
       const state = await storage.get(DEFAULTS);
       const applications = which === "dl" ? client.parseDutyLeaves(html) : client.parseMedicalLeaves(html);
+      await noteShape(which, true);
       const leaves = await mergeLeaves(currentLeaves(state), which, applications);
       if (state.attendanceSnapshot) {
         await storage.set({ attendanceSnapshot: { ...state.attendanceSnapshot, leaves: snapshotLeaves(leaves) } });
@@ -685,6 +713,7 @@
     async function readTimetableUpdate(html) {
       const slots = client.parseTimetable(html);
       if (!slots.length) return null;
+      await noteShape("timetable", true);
       const state = await storage.get(DEFAULTS);
       await saveTimetable(state, slots, state.attendanceMeta);
       if (state.attendanceSnapshot) {
@@ -742,6 +771,7 @@
       try {
         const exams = await client.readDateSheet(request);
         await markPageServed(state);
+        await noteShape("datesheet", true);
         return { exams: await mergeDateSheet(state, exams, true), outcome: "ok" };
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -758,6 +788,7 @@
     async function readDateSheetUpdate(html) {
       const exams = client.parseDateSheet(html);
       if (!exams.length) return null;
+      await noteShape("datesheet", true);
       const state = await storage.get(DEFAULTS);
       const all = await mergeDateSheet(state, exams, false);
       if (state.attendanceSnapshot) await storage.set({ attendanceSnapshot: { ...state.attendanceSnapshot, exams: all } });
@@ -793,6 +824,7 @@
       try {
         const page = await client.readExamMarks(request);
         await markPageServed(state);
+        await noteShape("marks", true);
         return { examMarks: await saveExamMarks(state, page, true), outcome: "ok" };
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -809,6 +841,7 @@
     async function readExamMarksUpdate(html) {
       const page = root.CuimsMarks?.parseMarksPage(html);
       if (!page || (!page.session && !page.subjects.length)) return null;
+      await noteShape("marks", true);
       return saveExamMarks(await storage.get(DEFAULTS), page, false);
     }
 

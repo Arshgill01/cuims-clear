@@ -378,6 +378,57 @@
     return exams.sort((left, right) => (left.day < right.day ? -1 : left.day > right.day ? 1 : 0));
   }
 
+  // Whether a page CUIMS served still looks like the page the parsers know.
+  // Each page has ids that are there whether or not it has data (the form,
+  // the dropdown, the grid). A page with none of them is what a redesign
+  // looks like (My Time Table's grdMain and Duty Leave's External tab, both
+  // October 2026): it parses to nothing, which used to read as "no classes"
+  // or "no leave". Only ids are looked at, never values.
+  const PAGE_MARKERS = {
+    timetable: [/^ContentPlaceHolder1_gvMyTimeTable$/, /^grdMain$/],
+    dl: [/^(ContentPlaceHolder1_)?gvHistory$/, /^ContentPlaceHolder1_ddlTypeNew$/, /^ContentPlaceHolder1_rblType_[01]$/],
+    ml: [/^gvMlHistory$/, /^txtFromDate$/],
+    datesheet: [/gvStudentDateSheet$/, /ddlDateSheetType$/],
+    marks: [/^accordion$/, /ddlCAndPSession$/],
+    result: [/_lblCGPA$/, /_dlResult$/, /_ddlResultType$/],
+  };
+  const PAGE_NAMES = { timetable: "My Time Table", dl: "Duty Leave", ml: "Medical Leave", datesheet: "Date Sheet", marks: "Marks View", result: "Result" };
+
+  function pageIds(html) {
+    return [...new Set([...String(html || "").matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)].map((match) => match[1]))];
+  }
+
+  function pageKnown(kind, html) {
+    const markers = PAGE_MARKERS[kind];
+    if (!markers) return true;
+    const ids = pageIds(html);
+    return markers.some((marker) => ids.some((id) => marker.test(id)));
+  }
+
+  // The page's skeleton for a report: its control and grid ids (no row
+  // copies), title and table count. No text, no values.
+  function pageFingerprint(kind, html, url = "") {
+    const source = String(html || "");
+    let path = "";
+    try {
+      path = new URL(url).pathname;
+    } catch {}
+    const ids = pageIds(source)
+      .filter((id) => /^(ContentPlaceHolder1_|gv|grd|ddl|txt|rbl|tbl|accordion|menu-content)/.test(id) && !/_ctl\d+(_|$)|_\d+$/.test(id))
+      .sort()
+      .slice(0, 80);
+    return {
+      kind,
+      path,
+      title: stripTags(source.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || "").slice(0, 80),
+      tables: (source.match(/<table\b/gi) || []).length,
+      ids,
+    };
+  }
+
+  api.PAGE_NAMES = PAGE_NAMES;
+  api.pageKnown = pageKnown;
+  api.pageFingerprint = pageFingerprint;
   api.stripTags = stripTags;
   api.hiddenFields = hiddenFields;
   api.formAction = formAction;

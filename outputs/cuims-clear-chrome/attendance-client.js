@@ -48,6 +48,7 @@
     "page-limit": "CUIMS is limiting page loads for your account right now.",
     cancelled: "Sign-in was stopped before it submitted.",
     yield: "A CUIMS tab is in use, so this page waits.",
+    "page-shape": "CUIMS changed this page, so CUIMS Clear could not read it.",
   };
 
   function coded(code, message, detail) {
@@ -290,6 +291,13 @@
     return page;
   }
 
+  // A served page with none of the ids its parser knows (attendance-parse.js
+  // pageKnown): CUIMS redesigned it. Said out loud, never read as empty.
+  function checkShape(kind, page) {
+    if (!api.pageKnown(kind, page.html)) throw coded("page-shape", null, { kind, fingerprint: api.pageFingerprint(kind, page.html, page.url) });
+    return page;
+  }
+
   // Optional, so signed out just means "later".
   async function readTimetable(request) {
     const target = url(TIMETABLE);
@@ -297,13 +305,13 @@
     if (!api.hasTimetable(page.html)) {
       page = await postForm(request, target, { ...api.hiddenFields(page.html), __EVENTTARGET: TIMETABLE_TARGET, __EVENTARGUMENT: "" });
     }
-    return api.parseTimetable(page.html);
+    return api.parseTimetable(checkShape("timetable", page).html);
   }
 
   // The student's date sheet: every test type's papers in one GET.
   async function readDateSheet(request) {
     const page = await optionalPage(request, url(DATESHEET));
-    return api.parseDateSheet(page.html);
+    return api.parseDateSheet(checkShape("datesheet", page).html);
   }
 
   // Marks View opens on the current session: every subject's assessments
@@ -311,9 +319,7 @@
   async function readExamMarks(request) {
     const page = await optionalPage(request, url(MARKS_VIEW));
     if (!root.CuimsMarks) throw coded("report-shape");
-    const read = root.CuimsMarks.parseMarksPage(page.html);
-    if (!read.session && !/\bid\s*=\s*["']accordion["']/i.test(page.html)) throw coded("report-shape", null, describe(page));
-    return read;
+    return root.CuimsMarks.parseMarksPage(checkShape("marks", page).html);
   }
 
   const LEAVE_PAGES = { dl: "/frmStudentApplyDutyLeave.aspx", ml: "/frmStudentMedicalLeaveApply.aspx" };
@@ -339,6 +345,7 @@
       if (isLoginUrl(page.url) || api.isLoginDocument(page.html)) throw coded("signed-out");
       if (isErrorPage(page.url)) throw coded("page-limit");
     }
+    checkShape(which, page);
     return which === "dl" ? api.parseDutyLeaves(page.html) : api.parseMedicalLeaves(page.html);
   }
 
@@ -430,6 +437,7 @@
   api.readDateSheet = readDateSheet;
   api.readExamMarks = readExamMarks;
   api.LEAVE_PAGES = LEAVE_PAGES;
+  api.checkShape = checkShape;
   api.hasEmptyMenu = hasEmptyMenu;
   api.loginOutcome = loginOutcome;
   api.signIn = signIn;
