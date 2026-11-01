@@ -15,6 +15,7 @@ importScripts(
   "attendance-bg.js",
   "update-check.js",
   "update-bg.js",
+  "badge-bg.js",
   "celebrate-bg.js",
 );
 

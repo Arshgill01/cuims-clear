@@ -30,6 +30,11 @@ function startUpdates() {
   function paintBadge(info) {
     if (!action?.setBadgeText) return;
     const on = U.available(info, current);
+    // No update: the badge is attendance's (badge-bg.js), when it is loaded.
+    if (!on && globalThis.CuimsBadge?.repaint) {
+      globalThis.CuimsBadge.repaint();
+      return;
+    }
     try {
       action.setBadgeText({ text: on ? "↑" : "" });
       if (on) action.setBadgeBackgroundColor?.({ color: "#2f6fed" });

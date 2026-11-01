@@ -1206,6 +1206,18 @@ input[role="switch"]:disabled {
   background: var(--tone-low-bg);
 }
 
+/* A class still to come in a subject with no skip left. */
+.chip.is-must {
+  border-color: var(--tone-low-ink);
+  color: var(--tone-low-ink);
+}
+
+.chip-must {
+  font-family: "Avenir Next", Avenir, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 9.5px;
+  font-weight: 750;
+}
+
 /* Goal switch: two rules, one tap. */
 .goal {
   display: grid;

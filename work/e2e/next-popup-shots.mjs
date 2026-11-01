@@ -91,6 +91,8 @@ try {
   await page.setViewport({ width, height: 600, deviceScaleFactor: 2 });
   await page.goto(`chrome-extension://${id}/popup.html`);
   await page.evaluate((values) => new Promise((resolve) => chrome.storage.local.clear(() => chrome.storage.local.set(values, resolve))), seed);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  console.log("toolbar:", await page.evaluate(async () => ({ badge: await chrome.action.getBadgeText({}), title: await chrome.action.getTitle({}) })));
   for (const tab of tabs) {
     await page.goto(`chrome-extension://${id}/popup.html`);
     await page.click(`#tab-${tab}`);

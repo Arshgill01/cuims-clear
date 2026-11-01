@@ -9,6 +9,7 @@ const SWITCH_DEFAULTS = {
   lmsClear: true,
   themeCuims: true,
   cuimsTidy: true,
+  badgeUnderGoal: true,
 };
 
 const ATTENDANCE_KEYS = [

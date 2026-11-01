@@ -52,9 +52,10 @@
 
   function chip(item) {
     const kind = KIND[item.kind] ? ` ${KIND[item.kind]}` : "";
-    const label = `${item.time}${kind} class, ${STATE_LABEL[item.state] || ""}`;
+    const label = `${item.time}${kind} class, ${STATE_LABEL[item.state] || ""}${item.must ? ", don't skip: no room left" : ""}`;
     const glyph = STATE_GLYPH[item.state] ? `<span aria-hidden="true">${STATE_GLYPH[item.state]}</span>` : "";
-    return `<li class="chip is-${escapeHtml(item.state)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${glyph}${escapeHtml(item.time)}</li>`;
+    const must = item.must ? `<span class="chip-must" aria-hidden="true">Don't skip</span>` : "";
+    return `<li class="chip is-${escapeHtml(item.state)}${item.must ? " is-must" : ""}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${glyph}${escapeHtml(item.time)}${must}</li>`;
   }
 
   // What the line asks of the student: room to skip, classes to make up, or hold.

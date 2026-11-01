@@ -325,6 +325,8 @@
       const overallRoom = !goal.overall ? Infinity : overall.recover > 0 ? 0 : overall.skip;
       row.skip = row.recover > 0 ? 0 : Math.min(subjectSkip, overallRoom);
       row.limitedByOverall = Boolean(goal.overall) && row.recover === 0 && row.skip < subjectSkip;
+      // A class still to come today in a subject with no skip left.
+      for (const item of row.today) item.must = row.skip === 0 && (item.state === "next" || item.state === "now");
       row.tone = subjectTone(row.percent, goal);
       row.line = subjectLine(row, overall, goal);
     }
