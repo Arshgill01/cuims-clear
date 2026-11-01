@@ -72,6 +72,17 @@ body {
   background: var(--canvas);
 }
 
+/* Firefox for Android: the popup is a whole tab (theme-boot.js sets the class). */
+html.is-mobile,
+html.is-mobile body {
+  width: 100%;
+  height: 100%;
+}
+
+html.is-mobile body {
+  height: 100dvh;
+}
+
 .app {
   display: grid;
   height: 100%;

@@ -88,7 +88,9 @@ const browser = await puppeteer.launch({
 try {
   const id = await browser.installExtension(pkg);
   const page = await browser.newPage();
-  await page.setViewport({ width, height: 600, deviceScaleFactor: 2 });
+  // UA=android: Firefox for Android's popup, a whole phone-sized tab.
+  if (process.env.UA === "android") await page.setUserAgent("Mozilla/5.0 (Android 14; Mobile; rv:142.0) Gecko/142.0 Firefox/142.0");
+  await page.setViewport({ width, height: Number(process.env.HEIGHT || 600), deviceScaleFactor: 2 });
   await page.goto(`chrome-extension://${id}/popup.html`);
   await page.evaluate((values) => new Promise((resolve) => chrome.storage.local.clear(() => chrome.storage.local.set(values, resolve))), seed);
   await new Promise((resolve) => setTimeout(resolve, 500));
