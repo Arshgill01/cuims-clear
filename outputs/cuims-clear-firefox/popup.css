@@ -1305,6 +1305,83 @@ input[role="switch"]:disabled {
   text-decoration: none;
 }
 
+/* Since you last looked, and absences worth checking (insights-view.js). */
+.insight-list {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.insight-list li {
+  padding-left: 7px;
+  border-left: 2px solid var(--line);
+}
+
+.insight-list li.is-good {
+  border-left-color: var(--tone-high-ink);
+}
+
+.insight-list li.is-bad {
+  border-left-color: var(--tone-low-ink);
+}
+
+.insight-list strong {
+  margin-right: 3px;
+  font-weight: 700;
+}
+
+.insight-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.insight-checks summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.insight-checks summary::marker {
+  color: var(--muted);
+}
+
+.insight-checks summary .section-label {
+  margin-right: auto;
+  padding-left: 2px;
+}
+
+.insight-checks .insight-list li {
+  display: grid;
+  border-left-color: var(--warn-line);
+}
+
+.insight-when {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-why {
+  color: var(--muted);
+}
+
+.leave .insight-note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.insight-checks .text-button {
+  margin: 4px 0 0 -6px;
+}
+
 .tag {
   flex: 0 0 auto;
   padding: 1px 7px;

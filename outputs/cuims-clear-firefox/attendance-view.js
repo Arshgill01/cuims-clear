@@ -210,7 +210,10 @@
     const subjectMark = Math.round(goal.subject * 100);
     const overallMark = Math.round((goal.overall || goal.subject) * 100);
     const rule = goal.overall ? `${subjectMark}% per subject and ${overallMark}% overall` : `${subjectMark}% in every subject`;
+    // `state.lead` and `state.checks`: the insights cards (insights-view.js),
+    // drawn by the popup from data this view does not see.
     return `${toolbar(analytics, state, now)}
+      ${state.lead || ""}
       ${goalSwitch(goal)}
       <section class="overall tone-${escapeHtml(overall.tone)}" aria-label="Overall attendance">
         <div class="course-top">
@@ -222,6 +225,7 @@
         ${analytics.dayOff ? `<p class="course-line day-off">${escapeHtml(dayOffLine(analytics.dayOff))}</p>` : ""}
       </section>
       ${leaveCard(analytics, now)}
+      ${state.checks || ""}
       <ul class="course-list" aria-label="Subjects">${analytics.subjects.map((subject) => subjectRow(subject, subjectMark)).join("")}</ul>
       <p class="attendance-foot">Goal: ${escapeHtml(rule)}. Every figure is what CUIMS has posted; skips assume you attend the rest. Approved leave drops a class from the count; pending leave counts as absent until approved. Forecast plans skips and projects your semester.</p>`;
   }

@@ -29,6 +29,7 @@ const ATTENDANCE_KEYS = [
   "attendanceHistory",
   "attendanceDateSheet",
   "attendanceOwner",
+  "seenBaseline",
 ];
 // Opening Attendance or Forecast reads CUIMS by itself, once per popup, when
 // the last read is this old. A read is the cookie-less report calls, which
@@ -109,6 +110,11 @@ let forecastUi = { day: "", expanded: "", calendar: { open: false, month: "", fo
 let marks = { saved: null, wantedAt: 0, includeSkills: true };
 let marksUi = { session: "" };
 let autoMarksRead = false;
+// The leave applications the background keeps (attendanceLeaves), and the
+// "Since you last looked" baselines: the one this popup compares against
+// (found on opening, or the last Got it) and the one saved for next time.
+let leavesSaved = null;
+let seen = { shown: null, stored: null, suspects: [], codes: {} };
 // "", "ask" or "confirm", decided once per popup open (rate-nudge.js).
 let rateShow = "";
 
@@ -203,6 +209,8 @@ clearLogin.addEventListener("click", () => {
   resetClearButton();
   chrome.storage.local.remove(["uid", "password", ...ATTENDANCE_KEYS], () => {
     attendance = { snapshot: null, status: null, error: "", code: "", history: null };
+    leavesSaved = null;
+    seen = { shown: null, stored: null, suspects: [], codes: {} };
     prefs.plan = [];
     savedLogin = { uid: "", password: "" };
     uid.value = "";
@@ -420,7 +428,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["insightsCopy", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -529,6 +537,35 @@ calendarSelect?.addEventListener("change", () => {
   paintForecast();
 });
 
+// ---- since you last looked, and absences worth checking ----
+
+// The saved baseline moves to the latest reads once they are on screen, so
+// the next popup shows only what came after; this popup keeps comparing with
+// the one it opened with until Got it.
+function insightCards() {
+  const I = globalThis.CuimsInsights;
+  if (!I?.renderChanges || !attendance.snapshot?.subjects?.length) return { lead: "", checks: "" };
+  const latest = I.capture({ snapshot: attendance.snapshot, leaves: leavesSaved, marks: marks.saved, owner: savedLogin.uid });
+  seen.shown ||= seen.stored || latest;
+  if (!I.sameView(seen.stored, latest)) {
+    seen.stored = latest;
+    chrome.storage.local.set({ seenBaseline: latest });
+  }
+  const titles = {};
+  const codes = {};
+  for (const subject of attendance.snapshot.subjects) {
+    const key = CuimsAttendance.normCode(subject.code);
+    titles[key] = subject.title;
+    codes[key] = subject.code;
+  }
+  seen.codes = codes;
+  seen.suspects = I.suspects({ history: attendance.history?.subjects || {}, leaves: leavesSaved, calendar: calendarId(), exams: attendance.snapshot.exams || [], titles });
+  return {
+    lead: I.renderChanges(I.changes(seen.shown, latest, { titles }), { since: seen.shown.at, leaves: leavesSaved }),
+    checks: I.renderSuspects(seen.suspects),
+  };
+}
+
 function paintAttendance() {
   const status = attendance.status || {};
   const working = readWorking();
@@ -536,6 +573,7 @@ function paintAttendance() {
     ? CuimsAttendance.buildAnalytics(attendance.snapshot, new Date(), { goal: prefs.goal, calendar: calendarId() })
     : null;
   repaint(views.attendance, CuimsAttendance.renderAttendance(analytics, {
+    ...(analytics ? insightCards() : {}),
     working,
     nextRefreshAt: attendance.nextRefreshAt,
     phase: status.phase,
@@ -718,9 +756,20 @@ function setGoal(goal) {
   chrome.storage.local.set({ attendanceGoal: prefs.goal });
 }
 
-views.attendance.addEventListener("click", (event) => {
+views.attendance.addEventListener("click", async (event) => {
   if (event.target.closest("#fetch-attendance")) {
     fetchAttendance();
+    return;
+  }
+  if (event.target.closest("[data-insights-done]")) {
+    seen.shown = seen.stored;
+    paintAttendance();
+    views.attendance.focus({ preventScroll: true });
+    return;
+  }
+  if (event.target.closest("[data-insights-copy]")) {
+    const copied = await copyText(CuimsInsights.suspectText(seen.suspects, { codes: seen.codes }));
+    showStatus(copied ? "List copied" : "Could not copy");
     return;
   }
   const goal = event.target.closest("[data-goal]");
@@ -940,10 +989,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
     attendance.code = "";
   }
   if (changes.attendanceHistory) attendance.history = changes.attendanceHistory.newValue || null;
+  if (changes.attendanceLeaves) leavesSaved = changes.attendanceLeaves.newValue || null;
   if (changes.attendanceExamMarks) marks.saved = changes.attendanceExamMarks.newValue || null;
   if (changes.marksWantedAt) marks.wantedAt = Number(changes.marksWantedAt.newValue || 0);
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
-  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.marksIncludeSkills) paintData();
+  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.marksIncludeSkills) paintData();
   // A switch flipped elsewhere (the LMS page's own Original view button).
   let flipped = false;
   for (const key of Object.keys(SWITCH_DEFAULTS)) {
@@ -1353,6 +1403,8 @@ chrome.storage.local.get(
     attendanceGoal: "standard",
     attendancePlan: null,
     attendanceHistory: null,
+    attendanceLeaves: null,
+    seenBaseline: null,
     attendanceExamMarks: null,
     marksWantedAt: 0,
     marksIncludeSkills: true,
@@ -1376,6 +1428,8 @@ chrome.storage.local.get(
     attendance.snapshot = stored.attendanceSnapshot;
     attendance.status = stored.attendanceStatus;
     attendance.history = stored.attendanceHistory;
+    leavesSaved = stored.attendanceLeaves;
+    seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;
