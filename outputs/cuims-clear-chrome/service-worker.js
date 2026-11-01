@@ -16,6 +16,8 @@ importScripts(
   "update-check.js",
   "update-bg.js",
   "badge-bg.js",
+  "deadlines-model.js",
+  "deadlines-bg.js",
   "celebrate-bg.js",
 );
 

@@ -28,6 +28,10 @@
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="15" rx="2.5" /><path d="M7.5 14v-2.5M10 14V8.5M12.5 14v-4.5" /></svg>
             <span>Marks</span>
           </button>
+          <button id="tab-due" type="button" role="tab" aria-selected="false" aria-controls="view-due" tabindex="-1">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10.5" r="6.5" /><path d="M10 7v3.7l2.4 1.6M7.5 2.5h5" /></svg>
+            <span>Due</span>
+          </button>
           <button id="tab-login" type="button" role="tab" aria-selected="false" aria-controls="view-login" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="7" cy="10" r="3.5" /><path d="M10.5 10H17.5M15 10v3M17.5 10v2.2" /></svg>
             <span>Login</span>
@@ -95,6 +99,7 @@
 
           <section id="view-forecast" class="view forecast" role="tabpanel" aria-labelledby="tab-forecast" tabindex="-1" hidden></section>
           <section id="view-marks" class="view marks" role="tabpanel" aria-labelledby="tab-marks" tabindex="-1" hidden></section>
+          <section id="view-due" class="view due" role="tabpanel" aria-labelledby="tab-due" tabindex="-1" hidden></section>
           <section id="view-login" class="view" role="tabpanel" aria-labelledby="tab-login" tabindex="-1" hidden>
             <form id="settings-form" class="login-form">
               <fieldset class="login-fields">
@@ -323,6 +328,8 @@
     <script src="ledger.js"></script>
     <script src="proxy-run.js"></script>
     <script src="calendar-export.js"></script>
+    <script src="deadlines-model.js"></script>
+    <script src="deadlines-view.js"></script>
     <script src="wrapped.js"></script>
     <script src="celebrate.js"></script>
     <script src="rate-nudge.js"></script>

@@ -71,6 +71,7 @@ const tabs = {
   attendance: document.querySelector("#tab-attendance"),
   forecast: document.querySelector("#tab-forecast"),
   marks: document.querySelector("#tab-marks"),
+  due: document.querySelector("#tab-due"),
   login: document.querySelector("#tab-login"),
   theme: document.querySelector("#tab-theme"),
   settings: document.querySelector("#tab-settings"),
@@ -80,6 +81,7 @@ const views = {
   attendance: document.querySelector("#view-attendance"),
   forecast: document.querySelector("#view-forecast"),
   marks: document.querySelector("#view-marks"),
+  due: document.querySelector("#view-due"),
   login: document.querySelector("#view-login"),
   theme: document.querySelector("#view-theme"),
   settings: document.querySelector("#view-settings"),
@@ -432,7 +434,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["insightsCopy", "resultRefresh", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["insightsCopy", "resultRefresh", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -689,6 +691,40 @@ function fetchAttendance() {
   });
 }
 
+// ---- LMS deadlines (deadlines-model.js, deadlines-bg.js) ----
+
+// Opening Due reads the LMS when the last read is this old.
+const DEADLINES_STALE_MS = 30 * 60 * 1000;
+let deadlines = null;
+let autoDeadlines = false;
+
+function paintDue() {
+  if (globalThis.CuimsDeadlines?.render && views.due) repaint(views.due, CuimsDeadlines.render(deadlines, { now: new Date() }));
+}
+
+function fetchDeadlines() {
+  if (deadlines?.working) return;
+  deadlines = { ...(deadlines || {}), working: true };
+  paintDue();
+  askBackground({ type: "cuims-clear:deadlines-refresh" }, (answer) => {
+    deadlines = answer && typeof answer === "object" ? { ...answer, working: false } : { ...(deadlines || {}), working: false, state: "error", error: "the extension background did not answer" };
+    paintDue();
+  });
+}
+
+views.due?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-deadlines-refresh]")) {
+    fetchDeadlines();
+    return;
+  }
+  if (event.target.closest("[data-deadlines-ics]")) {
+    const file = globalThis.CuimsCalendarExport?.deadlinesIcs(deadlines?.events || []);
+    if (!file) return;
+    CuimsCalendarExport.download(file.text, "lms-deadlines.ics");
+    showStatus(`${file.count} ${file.count === 1 ? "deadline" : "deadlines"} saved as a calendar file`);
+  }
+});
+
 // ---- views ----
 
 function showView(name, { remember = true } = {}) {
@@ -711,6 +747,15 @@ function showView(name, { remember = true } = {}) {
     clubDot.hidden = true;
   } else club.hide();
   if (name === "theme") renderThemes();
+  if (name === "due") {
+    paintDue();
+    if (!autoDeadlines && !deadlines?.working && Date.now() - Number(deadlines?.savedAt || 0) > DEADLINES_STALE_MS && Date.now() - Number(deadlines?.triedAt || 0) > 2 * 60 * 1000) {
+      autoDeadlines = true;
+      fetchDeadlines();
+    }
+    repaintTimer = window.setInterval(paintDue, 30_000);
+    return;
+  }
   if (!DATA_VIEWS.has(name)) return;
   if (name === "marks") {
     const working = paintData();
@@ -1011,6 +1056,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.attendanceExamMarks) marks.saved = changes.attendanceExamMarks.newValue || null;
   if (changes.marksWantedAt) marks.wantedAt = Number(changes.marksWantedAt.newValue || 0);
   if (changes.attendanceResult) grades.saved = changes.attendanceResult.newValue || null;
+  if (changes.lmsDeadlines) {
+    deadlines = changes.lmsDeadlines.newValue || null;
+    if (currentView === "due") paintDue();
+  }
   if (changes.resultWantedAt) grades.wantedAt = Number(changes.resultWantedAt.newValue || 0);
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
   if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.marksIncludeSkills) paintData();
@@ -1429,6 +1478,7 @@ chrome.storage.local.get(
     marksWantedAt: 0,
     attendanceResult: null,
     resultWantedAt: 0,
+    lmsDeadlines: null,
     marksIncludeSkills: true,
     forecastEnd: "",
     academicCalendar: "auto",
@@ -1454,6 +1504,7 @@ chrome.storage.local.get(
     seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
     grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
+    deadlines = stored.lmsDeadlines;
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;
     attendance.nextRefreshAt = refreshAt(stored.attendanceLastAttemptAt, stored.attendanceBackoffUntil);

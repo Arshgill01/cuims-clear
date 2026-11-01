@@ -1793,6 +1793,81 @@ input[role="switch"]:disabled {
   letter-spacing: -0.02em;
 }
 
+/* ---- Due: LMS deadlines (deadlines-view.js) ---- */
+.due {
+  padding-top: 12px;
+}
+
+.due-group {
+  margin-bottom: 10px;
+}
+
+.due-list {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.due-item {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.due-item.is-late {
+  border-color: var(--bad-line);
+}
+
+.due-name {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.due-name:hover {
+  text-decoration: underline;
+}
+
+.due-verb {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.due-when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.due-when b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.due-item.is-late .due-when b {
+  color: var(--tone-low-ink);
+}
+
+.due-group.is-today .due-when b {
+  color: var(--tone-tight-ink);
+}
+
+.due-meta {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.due-ics {
+  margin: 2px 0 8px -6px;
+}
+
 /* Grades: CGPA, SGPA by semester, what this semester needs. */
 .mk-grades .section-head .text-button {
   margin-right: -6px;

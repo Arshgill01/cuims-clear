@@ -34,6 +34,8 @@
       "update-check.js",
       "update-bg.js",
       "badge-bg.js",
+      "deadlines-model.js",
+      "deadlines-bg.js",
       "celebrate-bg.js"
     ]
   },
@@ -123,6 +125,16 @@
       "js": [
         "update-check.js",
         "update-bar.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://lms.cuchd.in/*"
+      ],
+      "js": [
+        "deadlines-model.js",
+        "deadlines-tab.js"
       ],
       "run_at": "document_idle"
     }

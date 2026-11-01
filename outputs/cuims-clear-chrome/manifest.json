@@ -109,6 +109,16 @@
         "update-bar.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://lms.cuchd.in/*"
+      ],
+      "js": [
+        "deadlines-model.js",
+        "deadlines-tab.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "minimum_chrome_version": "120"
