@@ -21,11 +21,16 @@ CUIMS Clear is an independent student-built extension for Chandigarh University 
 • Browse a cleaner LMS course directory that pairs Syllabus & Materials with Semester Work by subject, for every batch and section. Switch back to the original LMS view when needed.
 • See My Time Table, Datesheet and Marks View on CUIMS redrawn: what is on now and next with a countdown, back-to-back periods as one class, holidays marked, exams as tickets counting down, and every subject's marks at a glance. Add your classes and exams to Google Calendar, Apple Calendar or Outlook with one .ics file, built on your device.
 • Open the 1.0 tab for a receipt of your semester, every class day by day, a time capsule, Semester Wrapped on the last day of classes, and Proxy Run, a small game for when CUIMS makes you wait.
-• Choose from twenty-two colour themes that restyle the popup, the LMS view, CUIMS itself and the toolbar icon. Two of them, Founding 100 and Black Card, are for everyone who used CUIMS Clear before 1.0.
+• Work out your SGPA and CGPA on the Marks tab: your CGPA and every semester's SGPA from CUIMS's Result, and a calculator that takes each subject's credits and the grade you expect, shows the CGPA it leaves, and the SGPA a target CGPA needs.
+• See every LMS assignment and quiz deadline on the Due tab, grouped by day, and add them to your calendar.
+• Choose from twenty-three themes that restyle the popup, the LMS view, CUIMS itself and the toolbar icon, including Last Bench, a chalkboard for exam season. Two of them, Founding 100 and Black Card, are for everyone who used CUIMS Clear before 1.0.
 
 Optional saved UID/password, attendance figures and extension preferences are stored locally on your device. Saved credentials are not encrypted by the extension and are not synchronized through Chrome Sync. CAPTCHA images are processed on-device, with no external OCR service. CUIMS Clear includes no analytics or advertising. Your credentials are submitted only to the university's CUIMS login service when you sign in.
 
 Use Clear login in the popup to remove your saved UID/password and attendance. Uninstalling CUIMS Clear removes its local storage.
+
+What changed in 1.2
+A GPA calculator and your grades from CUIMS's Result on the Marks tab; a Due tab with every LMS deadline; Last Bench, a chalkboard theme; Since you last looked, absences worth checking and a toolbar badge for subjects under your goal; what each end-term needs; a Medical Leave helper on CUIMS. When CUIMS redesigns a page, the popup says so instead of showing it as empty.
 
 What changed in 1.1
 Marks are weighted the way CU counts them, so percentages match CU's; a new Marks tab shows them without opening CUIMS, with a switch for Aptitude and Soft Skills. Duty Leave opens straight on External and fills CUIMS's form for you, up to the reason, proof and Save.
@@ -50,13 +55,13 @@ When the student selects Open CUIMS or Open LMS in the popup, open the portal in
 
 ### Host permissions
 students.cuchd.in: assist with the login form by filling optionally saved credentials or using credentials entered by the student, process its CAPTCHA locally, apply the student's optional quiet-mode settings and theme, redraw the student's own timetable, date sheet and marks pages in a clearer layout (and build an .ics calendar file from them on the device when asked), on the Duty Leave page select the External tab and, when the student presses Fill CUIMS's form, fill CUIMS's own form fields (never Save or a file upload), launch the university's own LMS SSO control, and read the student's own attendance report, timetable, date sheet, marks page, and duty and medical leave applications for the Attendance, Forecast and Marks tabs.
-lms.cuchd.in: display a cleaner course directory and course navigation, including fetching same-origin course directory pages to pair syllabus materials with semester work.
+lms.cuchd.in: display a cleaner course directory and course navigation, including fetching same-origin course directory pages to pair syllabus materials with semester work, and, for the Due tab, ask the LMS's own calendar service for the student's upcoming assignment and quiz deadlines in the student's existing LMS session (never signing in by itself).
 
 ### Remote code
 No remote code is executed. The CAPTCHA solver (captcha-solver.js) and its glyph table (captcha-glyphs.js) are plain, unminified JavaScript in the uploaded ZIP. Same-origin LMS fetches retrieve course page content, not executable code.
 
 ## Reviewer instructions
-Inspect the popup without an account: the Login tab (saved UID/password fields, Clear login), the Settings tab (automation, quiet-mode and LMS switches), the Theme tab, and the 1.0 tab (a receipt of what the extension did, Proxy Run, a time capsule; everything there stays on the device and makes no network request; Proxy Run is a small game offered while the student waits for CUIMS). Calendar files are generated locally and handed to the browser's download. Full testing requires a university-issued student account; none is bundled. With an authorized account, save a login or enter it on CUIMS, fetch attendance from the Attendance tab, open the Marks tab (it reads Marks View once when asked), open Duty Leave on CUIMS to see the File duty leave card, then open LMS via university SSO. CAPTCHA solving runs locally; no remote code.
+Inspect the popup without an account: the Login tab (saved UID/password fields, Clear login), the Settings tab (automation, quiet-mode and LMS switches), the Theme tab, and the 1.0 tab (a receipt of what the extension did, Proxy Run, a time capsule; everything there stays on the device and makes no network request; Proxy Run is a small game offered while the student waits for CUIMS). Calendar files are generated locally and handed to the browser's download. Full testing requires a university-issued student account; none is bundled. With an authorized account, save a login or enter it on CUIMS, fetch attendance from the Attendance tab, open the Marks tab (it reads Marks View and the Result page once when asked; its GPA calculator works without an account), open Duty Leave on CUIMS to see the File duty leave card, then open LMS via university SSO. CAPTCHA solving runs locally; no remote code.
 
 ## URLs
 Homepage: https://github.com/Arshgill01/cuims-clear
@@ -64,4 +69,4 @@ Support: https://github.com/Arshgill01/cuims-clear/issues
 Privacy policy: https://github.com/Arshgill01/cuims-clear/blob/main/outputs/cuims-clear-chrome/PRIVACY.md
 
 ## Submission status
-1.0.0 (out of beta: 1.0 tab, redesigned CUIMS pages with calendar export, founders' themes, duty leave history after CUIMS's redesign) is being prepared for review. No new permissions since 0.10.6. Distribution remains free, public, all regions. No personal university credentials are shared.
+1.2.0 (GPA calculator and grades, Due tab for LMS deadlines, Last Bench theme, attendance cards, Medical Leave helper) is being prepared for review. No new permissions since 0.10.6. Distribution remains free, public, all regions. No personal university credentials are shared.

@@ -120,6 +120,14 @@ Last updated: 17 October 2026.
 - **Medical Leave.** On CUIMS's Medical Leave page the extension may fill the From and To
   dates when the student presses Fill From and To. It never presses Proceed or Save and
   never uploads anything.
+- **GPA calculator.** What the student types into the Marks tab's GPA calculator
+  (subjects, credits, expected grades, earlier SGPAs, a target CGPA) is kept in local
+  extension storage so it is there next time, and is cleared with the student's other
+  reads when the saved UID changes or Clear login is pressed. The figures are worked out
+  on the device; the calculator makes no request.
+- **Last Bench theme.** Its handwriting font (Kalam, by Indian Type Foundry, under the SIL
+  Open Font License) is bundled in the extension and loaded from it; no font is fetched
+  from the web.
 - **Toolbar badge.** The icon may show how many subjects are under the student's goal,
   worked out from the stored attendance. It can be turned off in Settings.
 - **Page changes.** When a CUIMS page no longer has the controls the extension knows, it

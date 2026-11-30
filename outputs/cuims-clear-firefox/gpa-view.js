@@ -189,9 +189,9 @@
   // After a keystroke: swap only the figures, so the field being typed in
   // keeps its caret. False when the markup changed shape and needs a redraw.
   function patchGpa(view, html) {
-    const fresh = view.ownerDocument.createElement("template");
-    fresh.innerHTML = html;
-    const outputs = [...fresh.content.querySelectorAll("[data-gpa-out]")];
+    // Parsed inertly, as its own document; nodes move over on replaceWith.
+    const fresh = new view.ownerDocument.defaultView.DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+    const outputs = [...fresh.body.querySelectorAll("[data-gpa-out]")];
     const live = [...view.querySelectorAll("[data-gpa-out]")];
     if (outputs.length !== live.length || outputs.some((node, index) => node.dataset.gpaOut !== live[index].dataset.gpaOut)) return false;
     outputs.forEach((node, index) => {

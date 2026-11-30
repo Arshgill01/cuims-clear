@@ -53,6 +53,13 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
 - Result (`result.aspx`): CU letters A+ 10, A 9, B+ 8, B 7, C+ 6, C 5, D 4, F 0
   reproduce real SGPAs and CGPA; "Qualified" carries no grade point. CU's split is
   theory 40/60, practical 60/40; hybrid and Aptitude/Soft Skills have none.
+- GPA calculator (`gpa-view.js`, maths in `marks-model.js`: `sgpaOf`, `pastOf`,
+  `gpaOutlook`, `gpaSeed`): no request; what is typed is `gpaCalc` in storage.local, a
+  STUDENT_KEY. Typing patches only `[data-gpa-out]` nodes (`patchGpa`) so the caret stays.
+- Signature themes change more than colour: `signature` in `themes.js` sets
+  `data-signature` (popup) / `data-cc-signature` (CUIMS, LMS). Founding 100 / Black Card:
+  `founders*.css`; Last Bench: `chalk*.css`, every rule scoped (tests check), Kalam bundled
+  in `fonts/` for the popup only (no web-accessible resources).
 - LMS deadlines come from Moodle's `core_calendar_get_action_events_by_timesort`
   (session key from any LMS page). Never sign into the LMS from the background.
 - Medical Leave (`medical-leave.js`) fills From/To only; Proceed and Save stay with the

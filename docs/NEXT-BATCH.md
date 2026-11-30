@@ -1,5 +1,9 @@
 # Next batch: for review before anything ships
 
+> **Status (30 Nov 2026):** rebased onto 1.1.0 + README and shipped as 1.2.0 on branch
+> `release/1.2.0`, with a GPA calculator and the Last Bench theme on top. See
+> `store/RELEASE-NOTES-1.2.0.md`.
+
 Branch `feat/next-batch` (worktree `../cuims-clear-next`), on top of `origin/main`
 (1.1.0, PR #7) and `ci/github-actions`. One commit per item, so each can be picked or
 dropped on its own. Nothing is pushed, versions are still 1.1.0, no store package built.
