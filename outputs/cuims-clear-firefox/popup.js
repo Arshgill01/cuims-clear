@@ -13,6 +13,7 @@ const SWITCH_DEFAULTS = {
 };
 
 const ATTENDANCE_KEYS = [
+  "gpaCalc",
   "attendanceSnapshot",
   "attendanceTimetable",
   "attendanceStatus",
@@ -112,7 +113,10 @@ let marks = { saved: null, wantedAt: 0, includeSkills: true };
 // The Result page as the background keeps it (attendanceResult), and when
 // the Marks tab last asked for it.
 let grades = { saved: null, wantedAt: 0 };
-let marksUi = { session: "" };
+// Internals or the GPA calculator, remembered (marksPart); what the
+// calculator holds as typed (gpaCalc, gpa-view.js).
+let marksUi = { session: "", part: "internals" };
+let gpaCalc = { rows: [], past: [], target: "", edited: false };
 let autoMarksRead = false;
 // The leave applications the background keeps (attendanceLeaves), and the
 // "Since you last looked" baselines: the one this popup compares against
@@ -432,7 +436,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["insightsCopy", "resultRefresh", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["marksPart", "gpaAdd", "gpaPastAdd", "gpaReset", "insightsCopy", "resultRefresh", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -516,6 +520,11 @@ function repaint(view, html) {
   const key = focusKey(active, view) || (active === view || active === document.body ? carriedFocus : "");
   const open = [...(view.querySelectorAll?.("details[data-keep][open]") || [])].map((node) => node.dataset.keep);
   const anchor = scrollAnchor(view);
+  // A field being typed in keeps its caret, not only its focus.
+  let caret = null;
+  try {
+    if (key && active?.matches?.("input[type=text]")) caret = [active.selectionStart, active.selectionEnd];
+  } catch {}
   view.innerHTML = html;
   painted.set(view, html);
   for (const name of open) view.querySelector(`details[data-keep="${name}"]`)?.setAttribute("open", "");
@@ -525,7 +534,14 @@ function repaint(view, html) {
   if (target?.disabled) {
     carriedFocus = key;
     view.focus({ preventScroll: true });
-  } else target?.focus({ preventScroll: true });
+  } else {
+    target?.focus({ preventScroll: true });
+    if (caret && target?.setSelectionRange) {
+      try {
+        target.setSelectionRange(...caret);
+      } catch {}
+    }
+  }
 }
 
 // Settings → Academic calendar: "auto" picks UIC's for a BCA/MCA UID.
@@ -631,10 +647,33 @@ function gradesWaiting() {
   return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0) && Date.now() - wanted < 10 * 60 * 1000;
 }
 
+// This session's subjects for the calculator: Marks View's current
+// session, else the attendance report.
+function gpaSubjects() {
+  const current = marks.saved?.sessions?.[marks.saved?.current]?.subjects || [];
+  return [current, attendance.snapshot?.subjects || []];
+}
+
+function gpaHtml() {
+  const status = attendance.status || {};
+  return CuimsAttendance.marksPartSwitch("gpa") + CuimsAttendance.renderGpa(gpaCalc, grades.saved, gpaSubjects(), {
+    working: readWorking(),
+    resultWaiting: gradesWaiting(),
+    hasLogin: hasLogin(),
+    now: new Date(),
+    phase: status.phase,
+  });
+}
+
 function paintMarks() {
   const status = attendance.status || {};
   const working = readWorking();
-  repaint(views.marks, CuimsAttendance.renderMarks(marks.saved, {
+  if (marksUi.part === "gpa") {
+    repaint(views.marks, gpaHtml());
+    scheduleRefreshReady();
+    return working;
+  }
+  repaint(views.marks, CuimsAttendance.marksPartSwitch("internals") + CuimsAttendance.renderMarks(marks.saved, {
     working,
     phase: status.phase,
     nextRefreshAt: attendance.nextRefreshAt,
@@ -854,7 +893,91 @@ function shiftDay(key, days) {
   return number == null ? "" : CuimsAttendance.dayKeyOf(number + days);
 }
 
+// The calculator's rows as shown become the typed ones on the first edit.
+function editGpa(change) {
+  if (!gpaCalc.edited) gpaCalc = { ...gpaCalc, rows: CuimsAttendance.gpaRows(gpaCalc, grades.saved, gpaSubjects()).map((row) => ({ ...row })), edited: true };
+  change(gpaCalc);
+  chrome.storage.local.set({ gpaCalc });
+}
+
+// Typing changes only the figures, so the caret stays put; anything that
+// changes the markup's shape redraws it.
+function gpaTyped() {
+  const html = gpaHtml();
+  if (CuimsAttendance.patchGpa(views.marks, html)) painted.set(views.marks, html);
+  else repaint(views.marks, html);
+}
+
+function gpaField(event) {
+  const node = event.target;
+  const field = node.dataset?.gpaField;
+  if (!field) return false;
+  const value = String(node.value || "").slice(0, 80);
+  if (node.dataset.gpaRow != null) {
+    const index = Number(node.dataset.gpaRow);
+    editGpa((calc) => {
+      if (calc.rows[index]) calc.rows[index][field] = value;
+    });
+  } else if (node.dataset.gpaPast != null) {
+    const index = Number(node.dataset.gpaPast);
+    editGpa((calc) => {
+      calc.past = calc.past?.length ? calc.past : [{ sgpa: "", credits: "" }];
+      if (calc.past[index]) calc.past[index][field] = value;
+    });
+  } else if (field === "target") {
+    gpaCalc = { ...gpaCalc, target: value };
+    chrome.storage.local.set({ gpaCalc });
+  }
+  gpaTyped();
+  return true;
+}
+
+views.marks.addEventListener("input", gpaField);
+
 views.marks.addEventListener("click", (event) => {
+  const part = event.target.closest("[data-marks-part]");
+  if (part) {
+    marksUi.part = part.dataset.marksPart === "gpa" ? "gpa" : "internals";
+    chrome.storage.local.set({ marksPart: marksUi.part });
+    paintMarks();
+    viewport?.scrollTo?.({ top: 0 });
+    views.marks.querySelector(`[data-marks-part="${marksUi.part}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  if (event.target.closest("[data-gpa-add]")) {
+    editGpa((calc) => calc.rows.length < 16 && calc.rows.push({ title: "", code: "", credits: "", grade: "" }));
+    paintMarks();
+    views.marks.querySelector(`#gpa-r${gpaCalc.rows.length - 1}-title`)?.focus({ preventScroll: true });
+    return;
+  }
+  const remove = event.target.closest("[data-gpa-remove]");
+  if (remove) {
+    editGpa((calc) => calc.rows.splice(Number(remove.dataset.gpaRemove), 1));
+    paintMarks();
+    return;
+  }
+  if (event.target.closest("[data-gpa-past-add]")) {
+    editGpa((calc) => {
+      calc.past = calc.past?.length ? calc.past : [{ sgpa: "", credits: "" }];
+      calc.past.push({ sgpa: "", credits: "" });
+    });
+    paintMarks();
+    views.marks.querySelector(`#gpa-p${gpaCalc.past.length - 1}-sgpa`)?.focus({ preventScroll: true });
+    return;
+  }
+  const pastRemove = event.target.closest("[data-gpa-past-remove]");
+  if (pastRemove) {
+    editGpa((calc) => calc.past?.splice(Number(pastRemove.dataset.gpaPastRemove), 1));
+    paintMarks();
+    return;
+  }
+  if (event.target.closest("[data-gpa-reset]")) {
+    gpaCalc = { ...gpaCalc, rows: [], edited: false };
+    chrome.storage.local.set({ gpaCalc });
+    paintMarks();
+    views.marks.querySelector("#gpa-r0-credits")?.focus({ preventScroll: true });
+    return;
+  }
   if (event.target.closest("[data-marks-refresh]")) {
     fetchMarks();
     return;
@@ -871,6 +994,7 @@ views.marks.addEventListener("click", (event) => {
 });
 
 views.marks.addEventListener("change", (event) => {
+  if (event.target.matches("select[data-gpa-field]")) return void gpaField(event);
   if (!event.target.matches("[data-marks-skills]")) return;
   marks.includeSkills = event.target.checked;
   chrome.storage.local.set({ marksIncludeSkills: marks.includeSkills });
@@ -1060,6 +1184,12 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
   if (changes.resultWantedAt) grades.wantedAt = Number(changes.resultWantedAt.newValue || 0);
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
+  // Only a clear from elsewhere (a new UID, Delete) reaches the calculator;
+  // its own writes are already on screen.
+  if (changes.gpaCalc && !changes.gpaCalc.newValue) {
+    gpaCalc = { rows: [], past: [], target: "", edited: false };
+    if (currentView === "marks") paintMarks();
+  }
   if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.marksIncludeSkills) paintData();
   // A switch flipped elsewhere (the LMS page's own Original view button).
   let flipped = false;
@@ -1228,6 +1358,8 @@ chrome.storage.local.get(
     resultWantedAt: 0,
     lmsDeadlines: null,
     marksIncludeSkills: true,
+    marksPart: "internals",
+    gpaCalc: null,
     forecastEnd: "",
     academicCalendar: "auto",
     rateNudge: null,
@@ -1252,6 +1384,11 @@ chrome.storage.local.get(
     seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
     grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
+    marksUi.part = stored.marksPart === "gpa" ? "gpa" : "internals";
+    if (stored.gpaCalc && typeof stored.gpaCalc === "object") {
+      const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object").slice(0, 16) : []);
+      gpaCalc = { rows: list(stored.gpaCalc.rows), past: list(stored.gpaCalc.past), target: String(stored.gpaCalc.target ?? ""), edited: stored.gpaCalc.edited === true };
+    }
     deadlines = stored.lmsDeadlines;
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;

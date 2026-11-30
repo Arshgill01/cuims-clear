@@ -118,44 +118,10 @@
     ${state.waiting && !state.working && !state.error ? `<p class="attendance-info" role="status">Marks View loads a minute after your last CUIMS page. Refresh again shortly, or open Marks View on CUIMS.</p>` : ""}`;
   }
 
-  // ---- grades (attendanceResult) ----
-
-  const gpa = (value) => (value == null || !Number.isFinite(value) ? "—" : (Math.round(value * 100) / 100).toFixed(2));
-
-  // CGPA, each semester's SGPA as a bar, and the SGPA this semester needs to
-  // keep or lift the CGPA. `result` is attendanceResult.
-  function renderGrades(result, state = {}) {
-    const ask = `<button type="button" class="text-button" data-result-refresh${state.working ? " disabled" : ""}>${result?.savedAt ? "Read again" : "Read grades"}</button>`;
-    const plan = M.cgpaPlan(result);
-    if (!plan) {
-      const waiting = state.resultWaiting && !state.working ? " Result loads a minute after your last CUIMS page; refresh again shortly." : "";
-      return `<section class="leave mk-grades" aria-label="Grades">
-        <div class="section-head"><span class="section-label">Grades</span>${ask}</div>
-        <p class="mk-grades-note">${result?.savedAt ? "CUIMS has no graded semester yet." : "Your CGPA, each semester's SGPA, and what this semester needs, from CUIMS's Result page."}${esc(waiting)}</p>
-      </section>`;
-    }
-    const sems = (result.semesters || []).filter((semester) => semester.sgpa != null);
-    const bars = sems
-      .map((semester) => `<li><span class="mk-sem-bar" style="height:${Math.max(6, Math.min(100, semester.sgpa * 10)).toFixed(0)}%"></span><b>${esc(gpa(semester.sgpa))}</b><span>S${esc(String(semester.sem ?? ""))}</span></li>`)
-      .join("");
-    const rows = plan.targets
-      .map((entry, index) => `<li><span>${index === 0 ? `Keep ${esc(gpa(entry.target))}` : `Reach ${esc(gpa(entry.target))}`}</span><strong>${entry.reach ? `SGPA ${esc(gpa(entry.sgpa))}` : "Out of reach this semester"}</strong></li>`)
-      .join("");
-    return `<section class="leave mk-grades" aria-label="Grades">
-      <div class="section-head"><span class="section-label">Grades</span><span class="section-meta">${result.savedAt ? `read ${esc(api.ago(result.savedAt, state.now || new Date()))}` : ""}</span></div>
-      <div class="mk-grades-top">
-        <p class="mk-cgpa"><span>CGPA</span><b>${esc(gpa(plan.cgpa))}</b><small>${esc(`${M.round2(plan.credits)} credits`)}</small></p>
-        ${bars ? `<ol class="mk-sems" aria-label="SGPA by semester">${bars}</ol>` : ""}
-      </div>
-      <ul class="mk-plan" aria-label="This semester">${rows}</ul>
-      <p class="mk-grades-note">This semester over ${esc(M.round2(plan.now))} credits, like ${esc(plan.basis)}. A+ 10, A 9, B+ 8, B 7, C+ 6, C 5, D 4.</p>
-      ${ask}
-    </section>`;
-  }
-
   // `saved` is attendanceExamMarks; `state` carries the refresh state, the
   // chosen session and the Aptitude & Soft Skills switch, and `result`
-  // (attendanceResult) for the Grades card.
+  // (attendanceResult) for the line that leads to the GPA calculator
+  // (gpa-view.js, loaded after this file).
   function renderMarks(saved, state = {}) {
     const now = state.now || new Date();
     const entries = sessionsOf(saved);
@@ -167,13 +133,13 @@
         ${state.waiting && !state.working && !state.error ? `<p class="attendance-info" role="status">Marks View loads a minute after your last CUIMS page. Try again shortly.</p>` : ""}
         ${api.refreshMessage(state)}
       </div>
-      ${state.result ? renderGrades(state.result, state) : ""}`;
+      ${api.gpaTeaser(state.result)}`;
     }
     const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false });
     return `${toolbar(entry, state, now)}
       ${sessionSwitch(entries, entry.value)}
       ${summary.subjects.length ? hero(summary, entry) : ""}
-      ${renderGrades(state.result, state)}
+      ${api.gpaTeaser(state.result)}
       ${skillsSwitch(summary, state.includeSkills !== false)}
       ${summary.subjects.length
         ? `<ul class="course-list" aria-label="Subjects">${summary.subjects.map((subject) => subjectRow(subject, entry.value === String(saved.current))).join("")}</ul>`
@@ -182,6 +148,5 @@
   }
 
   api.renderMarks = renderMarks;
-  api.renderGrades = renderGrades;
   api.marksSessions = sessionsOf;
 })(globalThis);

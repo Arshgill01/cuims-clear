@@ -330,6 +330,110 @@
     };
   }
 
+  // ---- GPA calculator ----
+
+  // The letters the calculator offers, best first. "O" and "P" stay readable
+  // in a Result, but CU's scale as students know it is these eight.
+  const GRADE_SCALE = ["A+", "A", "B+", "B", "C+", "C", "D", "F"];
+
+  // A typed field: "4", " 3.5 " -> a number; "", "4.", "x" -> null.
+  function typed(value) {
+    const raw = String(value ?? "").trim();
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) return null;
+    return Number(raw);
+  }
+
+  // One semester from rows of { credits, grade } as typed. A row counts once
+  // it has credits above zero and a letter; F counts at zero. `typedCredits`
+  // is every credit typed (graded or not), which is what a target plans over.
+  function sgpaOf(rows) {
+    let credits = 0;
+    let points = 0;
+    let counted = 0;
+    let partial = 0;
+    let typedCredits = 0;
+    for (const row of rows || []) {
+      const value = typed(row?.credits);
+      const valid = value != null && value > 0 && value <= 40;
+      const point = gradePoints(row?.grade);
+      if (valid) typedCredits += value;
+      if (valid && point != null) {
+        credits += value;
+        points += value * point;
+        counted += 1;
+      } else if (valid || point != null) partial += 1;
+    }
+    return { sgpa: credits > 0 ? points / credits : null, credits, points, counted, partial, typedCredits };
+  }
+
+  // What came before this semester: CUIMS's Result when it has graded
+  // credits (its stated CGPA wins over the grades, like cgpaPlan), or the
+  // semesters the student typed as { sgpa, credits }.
+  function pastOf(result, manual = []) {
+    const semesters = result?.semesters || [];
+    const credits = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
+    if (credits > 0) {
+      const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / credits;
+      const cgpa = result.cgpa ?? computed;
+      return {
+        source: "cuims",
+        credits,
+        points: cgpa * credits,
+        cgpa,
+        semesters: semesters
+          .filter((semester) => gradedCredits(semester.courses) > 0)
+          .map((semester) => ({ sem: semester.sem, sgpa: semester.sgpa ?? pointsOf(semester.courses) / gradedCredits(semester.courses), credits: gradedCredits(semester.courses) })),
+      };
+    }
+    let total = 0;
+    let points = 0;
+    const kept = [];
+    for (const row of manual || []) {
+      const sgpa = typed(row?.sgpa);
+      const value = typed(row?.credits);
+      if (sgpa == null || sgpa > 10 || value == null || value <= 0 || value > 60) continue;
+      total += value;
+      points += sgpa * value;
+      kept.push({ sgpa, credits: value });
+    }
+    return { source: total > 0 ? "typed" : "none", credits: total, points, cgpa: total > 0 ? points / total : null, semesters: kept };
+  }
+
+  // This semester against what came before: the CGPA it leaves, and the
+  // SGPA a target CGPA needs over every credit typed this semester.
+  function gpaOutlook(past, semester, target) {
+    const after = semester.credits > 0 ? (past.points + semester.points) / (past.credits + semester.credits) : null;
+    const goal = typed(target);
+    let need = null;
+    if (goal != null && goal <= 10 && past.credits > 0 && semester.typedCredits > 0) {
+      const sgpa = (goal * (past.credits + semester.typedCredits) - past.points) / semester.typedCredits;
+      need = { target: goal, sgpa: Math.max(0, sgpa), reach: sgpa <= 10 + 1e-9, over: semester.typedCredits };
+    }
+    return { before: past.cgpa, after, change: after != null && past.cgpa != null ? after - past.cgpa : null, need };
+  }
+
+  // The calculator's first rows: this session's subjects that the Result
+  // has not graded yet, from whichever list (Marks View, the attendance
+  // report) names the most; the first wins a tie.
+  function gpaSeed(result, subjectLists = []) {
+    const key = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const graded = new Set((result?.semesters || []).flatMap((semester) => (semester.courses || []).map((course) => key(course.code))));
+    let best = [];
+    for (const list of subjectLists) {
+      const seen = new Set();
+      const rows = [];
+      for (const subject of list || []) {
+        const code = key(subject?.code);
+        const title = clean(subject?.title || "");
+        if (!title || (code && (graded.has(code) || seen.has(code)))) continue;
+        if (code) seen.add(code);
+        rows.push({ title, code: String(subject.code || ""), credits: "", grade: "" });
+      }
+      if (rows.length > best.length) best = rows;
+    }
+    return best;
+  }
+
   // "CurrentSession-26271" -> "Current session"
   function sessionName(session) {
     const label = String(session?.label || "");
@@ -367,6 +471,12 @@
   api.parseResultPage = parseResultPage;
   api.gradedCredits = gradedCredits;
   api.cgpaPlan = cgpaPlan;
+  api.GRADE_SCALE = GRADE_SCALE;
+  api.typedNumber = typed;
+  api.sgpaOf = sgpaOf;
+  api.pastOf = pastOf;
+  api.gpaOutlook = gpaOutlook;
+  api.gpaSeed = gpaSeed;
   api.formatPercent = formatPercent;
   api.round2 = round2;
   api.band = band;

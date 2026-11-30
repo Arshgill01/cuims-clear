@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fakeCuims, memoryStorage, TIMETABLE_HTML } from "./fake-cuims.mjs";
 import { contentSource } from "./content-source.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "attendance-client.js", "attendance-daemon.js"];
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "gpa-view.js", "attendance-client.js", "attendance-daemon.js"];
 const context = vm.createContext({ URL, URLSearchParams, Headers, AbortSignal, TextEncoder, Intl, Date, Math, JSON, console, setTimeout });
 for (const name of FILES) vm.runInContext(readFileSync(new URL(`../outputs/cuims-clear-firefox/${name}`, import.meta.url), "utf8"), context, { filename: name });
 const A = context.CuimsAttendance;
@@ -72,19 +72,20 @@ test("course type follows its assessments, and the end-term need follows CU's 40
   assert.equal(M.endTermNeeds({ items: [] }), null);
 });
 
-test("the Marks tab: a Grades card with CGPA, bars and the plan, and end-term needs only for the current session", () => {
+test("the Marks tab: CGPA from the Result on both halves, and end-term needs only for the current session", () => {
   const result = { ...M.parseResultPage(fixture("result.html")), savedAt: Date.now() - 3600_000 };
   const subjects = [{ title: "Operating Systems", code: "24CST-205", items: [item("Assignment", 10, 9), item("MST-1", 20, 15)] }];
   const saved = { current: "26271", sessions: { 26271: { label: "CurrentSession-26271", savedAt: 2, subjects }, 25262: { label: "PreviousSession-25262", savedAt: 1, subjects } } };
   const html = A.renderMarks(saved, { result });
-  assert.match(html, /aria-label="Grades"/);
-  assert.match(html, /<b>8\.28<\/b>/);
-  assert.match(html, /SGPA by semester/);
-  assert.match(html, /Keep 8\.28<\/span><strong>SGPA 8\.28/);
+  assert.match(html, /<b>8\.28<\/b> CGPA/);
   assert.match(html, /End term, out of 60:/);
   const previous = A.renderMarks(saved, { result, session: "25262" });
   assert.doesNotMatch(previous, /End term, out of/);
-  assert.match(A.renderMarks(saved, { result: null }), /Read grades/);
+  const gpa = A.renderGpa(null, result, [subjects], { now: new Date() });
+  assert.match(gpa, /aria-label="Grades"/);
+  assert.match(gpa, /<b>8\.28<\/b>/);
+  assert.match(gpa, /SGPA by semester/);
+  assert.match(A.renderGpa(null, null, [], {}), /Read from CUIMS/);
 });
 
 test("Result is read once when the Marks tab asks, paced like Marks View, and a CUIMS tab hands it over for free", async () => {
