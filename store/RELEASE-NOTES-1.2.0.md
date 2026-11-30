@@ -45,10 +45,18 @@ Notes to reviewer: `approval_notes` in the same file (the "Since 1.2" sentences 
 3. Last Bench, a chalkboard theme for exam season, for everyone: on the Theme tab.
 4. Since you last looked, absences worth checking with your teacher, a toolbar badge for subjects under your goal, what each end-term needs, and a Medical Leave helper on CUIMS.
 
-## Not verified against the live portal
+## Checked against the live portal (30 Nov 2026)
 
-The Result read and the LMS calendar service were matched to one read-only capture on
-1 Nov 2026 and to fixtures; neither has run from the extension against the real portal.
-Check both in your own browser before uploading: open the Marks tab → GPA calculator →
-Read from CUIMS, and open the Due tab while signed into the LMS. Firefox for Android has
-only been linted and rendered at phone size.
+One session with the developer's own account, in a disposable Chrome profile
+(`work/e2e/live-1.2.0.mjs`): sign-in through the extension; the popup's paced reads of
+attendance, Marks View and Result (three refreshes about 75 s apart, no refusal); the Result
+gave four semesters and the stated CGPA, and every semester's SGPA worked out from its grades
+matched the SGPA CUIMS prints ("Qualified" left out); the GPA calculator filled this semester's
+ten subjects and the CGPA from CUIMS. The LMS opened through CUIMS's SSO, the open LMS page
+handed its session key over, and the Due tab listed the four deadlines the LMS's own Timeline
+service returned. My Time Table's course table lists only code and title, so credits are not
+read from it.
+
+A second sign-in 90 s after that session met CUIMS's page limit (empty menu); the extension
+reported it as a page limit, not a sign-out. Firefox for Android has only been linted and
+rendered at phone size.
