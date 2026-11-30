@@ -6,6 +6,7 @@ let currentTheme = CuimsThemes.mirrored();
 
 const THEME_GROUPS = [
   ["founders", "Founding 100"],
+  ["fresh", "New"],
   ["light", "Light"],
   ["dark", "Dark"],
 ];
@@ -26,7 +27,7 @@ function themeCard(entry) {
   const name = CuimsAttendance.escapeHtml(entry.name);
   const locked = entry.founders && !isFounder;
   const title = locked ? "For everyone who had CUIMS Clear before 1.0" : name;
-  return `<li role="none"><button type="button" class="theme-card${locked ? " is-locked" : ""}" role="radio" data-theme-id="${entry.id}" aria-checked="${checked}"${locked ? ' aria-disabled="true"' : ""} tabindex="${checked ? 0 : -1}" title="${title}" style="${style}">
+  return `<li role="none"><button type="button" class="theme-card${locked ? " is-locked" : ""}" role="radio" data-theme-id="${entry.id}"${entry.signature ? ` data-signature="${entry.signature}"` : ""} aria-checked="${checked}"${locked ? ' aria-disabled="true"' : ""} tabindex="${checked ? 0 : -1}" title="${title}" style="${style}">
     <span class="theme-preview" aria-hidden="true">
       <span class="theme-preview-top"><span class="theme-preview-mark">//</span><span class="theme-preview-accent"></span></span>
       <span class="theme-preview-card"><span class="theme-preview-line"></span><span class="theme-preview-meter"><span></span></span><span class="theme-preview-dots">${dots}</span></span>
@@ -39,11 +40,13 @@ function themeCard(entry) {
 function renderThemes() {
   themeGroups.setAttribute("role", "radiogroup");
   themeGroups.setAttribute("aria-label", "Theme");
-  // Founders see their theme first; everyone else, last.
+  // Founders see their theme first; everyone else, last. What is new comes
+  // next, ahead of the long lists.
   const groups = isFounder ? THEME_GROUPS : [...THEME_GROUPS.slice(1), THEME_GROUPS[0]];
   themeGroups.innerHTML = groups.map(([scheme, label]) => {
-    const entries = CuimsThemes.list.filter((entry) => (scheme === "founders" ? entry.founders : !entry.founders && entry.scheme === scheme));
-    const meta = scheme === "founders" ? (isFounder ? "yours" : "founders only") : entries.length;
+    const entries = CuimsThemes.list.filter((entry) => (scheme === "founders" ? entry.founders : scheme === "fresh" ? entry.fresh : !entry.founders && !entry.fresh && entry.scheme === scheme));
+    if (!entries.length) return "";
+    const meta = scheme === "founders" ? (isFounder ? "yours" : "founders only") : scheme === "fresh" ? "this exam season" : entries.length;
     return `<section class="theme-group${scheme === "founders" ? " is-founders" : ""}" role="none">
       <div class="section-head"><h2 class="section-label">${label}</h2><span class="section-meta">${meta}</span></div>
       <ul class="theme-grid" role="none">${entries.map(themeCard).join("")}</ul>

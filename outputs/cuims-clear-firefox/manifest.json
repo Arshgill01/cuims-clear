@@ -78,7 +78,8 @@
       ],
       "css": [
         "cuims-tidy.css",
-        "founders-cuims.css"
+        "founders-cuims.css",
+        "chalk-cuims.css"
       ],
       "run_at": "document_start"
     },
@@ -114,7 +115,8 @@
       ],
       "css": [
         "lms.css",
-        "founders-lms.css"
+        "founders-lms.css",
+        "chalk-lms.css"
       ],
       "run_at": "document_start"
     },

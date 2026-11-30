@@ -22,6 +22,15 @@
       },
     },
     {
+      // Last Bench: exam season's classroom. Chalk on a slate-green board in
+      // a dark wooden frame; yellow, mint and pink chalk carry the meaning.
+      // signature: changes more than colours (chalk.css, chalk-cuims.css,
+      // chalk-lms.css and the toolbar icon read it).
+      id: "last-bench", name: "Last Bench", scheme: "dark", signature: "chalk", fresh: true,
+      canvas: "#233129", surface: "#2a3a31", ink: "#eef0e6", muted: "#aab8ab", line: "#3d5146", lineStrong: "#5f7568",
+      accent: "#f3d46a", good: "#9fe0a8", warn: "#f6b26b", bad: "#f4909f", brandBg: "#1a241f", brandInk: "#f3d46a",
+    },
+    {
       id: "tokyo-night", name: "Tokyo Night", scheme: "dark",
       canvas: "#1a1b26", surface: "#24283b", ink: "#c0caf5", muted: "#8b93b8", line: "#292e42", lineStrong: "#414868",
       accent: "#7aa2f7", good: "#9ece6a", warn: "#e0af68", bad: "#f7768e", brandBg: "#13141c", brandInk: "#7aa2f7",
@@ -374,11 +383,59 @@ html[data-cc-theme].cc-lms-pending{background:${t.canvas} !important}`;
     return ctx.getImageData(0, 0, size, size);
   }
 
+  // Last Bench's icon: a slate in its wooden frame, the mark in chalk.
+  function drawChalk(size, t, Canvas) {
+    const canvas = new Canvas(size, size);
+    const ctx = canvas.getContext("2d");
+    const s = size / 96;
+    const frame = Math.max(1.5, 9 * s);
+    const round = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    ctx.fillStyle = "#6b4a2f";
+    round(0, 0, size, size, 18 * s);
+    ctx.fill();
+    ctx.fillStyle = t.canvas;
+    round(frame, frame, size - frame * 2, size - frame * 2, 8 * s);
+    ctx.fill();
+    // Chalk: the mark's two strokes, a little soft at the edges.
+    ctx.fillStyle = "#f6f3e4";
+    for (const [x1, x2, x3, x4] of [[25, 42, 54, 37], [48, 65, 77, 60]]) {
+      ctx.beginPath();
+      ctx.moveTo(x1 * s, 68 * s);
+      ctx.lineTo(x2 * s, 28 * s);
+      ctx.lineTo(x3 * s, 28 * s);
+      ctx.lineTo(x4 * s, 68 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    if (size >= 32) {
+      // Dust on the board, from a fixed seed so every draw is the same.
+      let seed = 7;
+      const next = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      ctx.fillStyle = "rgb(246 243 228 / 22%)";
+      for (let i = 0; i < size * 1.4; i += 1) ctx.fillRect(frame + next() * (size - frame * 2), frame + next() * (size - frame * 2), s * 1.4, s * 1.4);
+      ctx.fillStyle = t.canvas;
+      for (let i = 0; i < size; i += 1) ctx.fillRect(20 * s + next() * 60 * s, 28 * s + next() * 40 * s, s * 1.2, s * 1.2);
+    }
+    // The chalk ledge along the bottom.
+    ctx.fillStyle = "#4e351f";
+    ctx.fillRect(frame, size - frame - Math.max(1, 3 * s), size - frame * 2, Math.max(1, 3 * s));
+    return ctx.getImageData(0, 0, size, size);
+  }
+
   // The toolbar icon: the "//" mark in the theme's brand colours.
   function drawIcon(size, id, Canvas = root.OffscreenCanvas) {
     const t = tokens(id);
     if (t.signature === "founders") return drawStamp(size, t, Canvas);
     if (t.signature === "black") return drawStamp(size, t, Canvas, { paper: "#1a1714", ink: "#e2bd62" });
+    if (t.signature === "chalk") return drawChalk(size, t, Canvas);
     const canvas = new Canvas(size, size);
     const ctx = canvas.getContext("2d");
     const s = size / 96;
@@ -461,7 +518,7 @@ html[data-cc-theme].cc-lms-pending{background:${t.canvas} !important}`;
   root.CuimsThemes = {
     DEFAULT,
     STORE_KEY,
-    list: PALETTES.map(({ id, name, scheme, founders }) => ({ id, name, scheme, founders: Boolean(founders) })),
+    list: PALETTES.map(({ id, name, scheme, founders, signature, fresh }) => ({ id, name, scheme, founders: Boolean(founders), signature: signature || "", fresh: Boolean(fresh) })),
     tokens,
     contrast,
     applyToPopup,
