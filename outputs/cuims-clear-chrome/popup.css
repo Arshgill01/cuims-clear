@@ -1975,6 +1975,17 @@ input[role="switch"]:disabled {
   font-size: 12px;
 }
 
+.gpa-row .gpa-num.is-from-plan {
+  border-style: dashed;
+  border-color: var(--good-line);
+}
+
+.leave .gpa-plans .text-button {
+  min-height: 0;
+  margin: 0 2px 0 -6px;
+  font-size: 11px;
+}
+
 .gpa-title {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -14,6 +14,7 @@ const SWITCH_DEFAULTS = {
 
 const ATTENDANCE_KEYS = [
   "gpaCalc",
+  "attendanceCourseInfo",
   "attendanceSnapshot",
   "attendanceTimetable",
   "attendanceStatus",
@@ -117,6 +118,9 @@ let grades = { saved: null, wantedAt: 0 };
 // calculator holds as typed (gpaCalc, gpa-view.js).
 let marksUi = { session: "", part: "internals" };
 let gpaCalc = { rows: [], past: [], target: "", edited: false };
+// My Courses as its page handed it over, with each lecture plan read there
+// (attendanceCourseInfo, my-courses.js).
+let courseInfo = null;
 let autoMarksRead = false;
 // The leave applications the background keeps (attendanceLeaves), and the
 // "Since you last looked" baselines: the one this popup compares against
@@ -651,7 +655,18 @@ function gradesWaiting() {
 // session, else the attendance report.
 function gpaSubjects() {
   const current = marks.saved?.sessions?.[marks.saved?.current]?.subjects || [];
-  return [current, attendance.snapshot?.subjects || []];
+  const registered = Object.values(courseInfo?.courses || {})
+    .filter((course) => course.title)
+    .sort((a, b) => Number(a.order ?? 99) - Number(b.order ?? 99))
+    .map((course) => ({ code: course.code, title: course.title }));
+  return [registered, current, attendance.snapshot?.subjects || []];
+}
+
+// Course code -> credits, from the lecture plans read on My Courses.
+function gpaCredits() {
+  const out = {};
+  for (const [code, course] of Object.entries(courseInfo?.courses || {})) if (course.plan?.credit != null) out[code] = course.plan.credit;
+  return out;
 }
 
 function gpaHtml() {
@@ -662,6 +677,7 @@ function gpaHtml() {
     hasLogin: hasLogin(),
     now: new Date(),
     phase: status.phase,
+    credits: gpaCredits(),
   });
 }
 
@@ -895,7 +911,7 @@ function shiftDay(key, days) {
 
 // The calculator's rows as shown become the typed ones on the first edit.
 function editGpa(change) {
-  if (!gpaCalc.edited) gpaCalc = { ...gpaCalc, rows: CuimsAttendance.gpaRows(gpaCalc, grades.saved, gpaSubjects()).map((row) => ({ ...row })), edited: true };
+  if (!gpaCalc.edited) gpaCalc = { ...gpaCalc, rows: CuimsAttendance.gpaRows(gpaCalc, grades.saved, gpaSubjects(), gpaCredits()).map(({ fromPlan, ...row }) => ({ ...row })), edited: true };
   change(gpaCalc);
   chrome.storage.local.set({ gpaCalc });
 }
@@ -1186,6 +1202,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
   // Only a clear from elsewhere (a new UID, Delete) reaches the calculator;
   // its own writes are already on screen.
+  if (changes.attendanceCourseInfo) {
+    courseInfo = changes.attendanceCourseInfo.newValue || null;
+    if (currentView === "marks" && marksUi.part === "gpa") paintMarks();
+  }
   if (changes.gpaCalc && !changes.gpaCalc.newValue) {
     gpaCalc = { rows: [], past: [], target: "", edited: false };
     if (currentView === "marks") paintMarks();
@@ -1360,6 +1380,7 @@ chrome.storage.local.get(
     marksIncludeSkills: true,
     marksPart: "internals",
     gpaCalc: null,
+    attendanceCourseInfo: null,
     forecastEnd: "",
     academicCalendar: "auto",
     rateNudge: null,
@@ -1385,6 +1406,7 @@ chrome.storage.local.get(
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
     grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
     marksUi.part = stored.marksPart === "gpa" ? "gpa" : "internals";
+    courseInfo = stored.attendanceCourseInfo && typeof stored.attendanceCourseInfo === "object" ? stored.attendanceCourseInfo : null;
     if (stored.gpaCalc && typeof stored.gpaCalc === "object") {
       const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object").slice(0, 16) : []);
       gpaCalc = { rows: list(stored.gpaCalc.rows), past: list(stored.gpaCalc.past), target: String(stored.gpaCalc.target ?? ""), edited: stored.gpaCalc.edited === true };

@@ -74,7 +74,9 @@
         "marks-model.js",
         "cuims-tidy.js",
         "duty-leave.js",
-        "medical-leave.js"
+        "medical-leave.js",
+        "lecture-plan.js",
+        "my-courses.js"
       ],
       "css": [
         "cuims-tidy.css",

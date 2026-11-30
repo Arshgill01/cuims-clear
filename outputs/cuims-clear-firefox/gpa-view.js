@@ -21,16 +21,28 @@
     return `${count} ${noun}${count === 1 ? "" : "s"}`;
   }
 
+  const MY_COURSES_URL = "https://students.cuchd.in/frmMyCourse.aspx";
+  const codeKey = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
   // The rows on screen: typed ones once edited, else this session's subjects.
-  function gpaRows(calc, result, subjectLists) {
-    if (calc?.edited && Array.isArray(calc.rows)) return calc.rows;
-    const seeded = M.gpaSeed(result, subjectLists);
-    return seeded.length ? seeded : Array.from({ length: BLANK_ROWS }, () => ({ title: "", code: "", credits: "", grade: "" }));
+  // A row with no credits typed takes its course's credits from the lecture
+  // plan, when the My Courses page has read it (`credits`: code -> credit).
+  function gpaRows(calc, result, subjectLists, credits = {}) {
+    let rows;
+    if (calc?.edited && Array.isArray(calc.rows)) rows = calc.rows;
+    else {
+      const seeded = M.gpaSeed(result, subjectLists);
+      rows = seeded.length ? seeded : Array.from({ length: BLANK_ROWS }, () => ({ title: "", code: "", credits: "", grade: "" }));
+    }
+    return rows.map((row) => {
+      const known = credits[codeKey(row.code)];
+      return !String(row.credits ?? "").trim() && row.code && known != null ? { ...row, credits: String(known), fromPlan: true } : row;
+    });
   }
 
   // Everything the figures need, worked out once.
-  function gpaParts(calc, result, subjectLists) {
-    const rows = gpaRows(calc, result, subjectLists);
+  function gpaParts(calc, result, subjectLists, credits) {
+    const rows = gpaRows(calc, result, subjectLists, credits);
     const semester = M.sgpaOf(rows);
     const past = M.pastOf(result, calc?.past || []);
     const outlook = M.gpaOutlook(past, semester, calc?.target ?? "");
@@ -95,25 +107,30 @@
     const name = row.title ? ` in ${esc(row.title)}` : ` for subject ${index + 1}`;
     return `<li class="gpa-row">
       <input id="gpa-r${index}-title" type="text" class="gpa-title" data-gpa-row="${index}" data-gpa-field="title" value="${esc(row.title || "")}" placeholder="Subject ${index + 1}" maxlength="80" autocomplete="off" spellcheck="false" aria-label="Subject ${index + 1} name"${row.code ? ` title="${esc(row.code)}"` : ""} />
-      <input id="gpa-r${index}-credits" type="text" class="gpa-num" data-gpa-row="${index}" data-gpa-field="credits" value="${esc(row.credits ?? "")}" placeholder="—" inputmode="decimal" maxlength="4" autocomplete="off" aria-label="Credits${name}" />
+      <input id="gpa-r${index}-credits" type="text" class="gpa-num${row.fromPlan ? " is-from-plan" : ""}" data-gpa-row="${index}" data-gpa-field="credits" value="${esc(row.credits ?? "")}" placeholder="—" inputmode="decimal" maxlength="4" autocomplete="off" aria-label="Credits${name}"${row.fromPlan ? ' title="From the course\'s lecture plan on CUIMS"' : ""} />
       ${gradeSelect(row, index)}
       <button type="button" class="gpa-remove" data-gpa-remove="${index}" aria-label="Remove subject ${index + 1}${row.title ? ` (${esc(row.title)})` : ""}">×</button>
     </li>`;
   }
 
-  function semesterCard(parts, calc) {
+  function semesterCard(parts, calc, state = {}) {
     const { rows, semester } = parts;
+    const missing = rows.some((row) => row.code && !String(row.credits ?? "").trim());
+    const fromPlan = rows.some((row) => row.fromPlan);
     const note = semester.partial
       ? `${plural(semester.partial, "subject")} still ${semester.partial === 1 ? "needs" : "need"} both credits and a grade to count.`
       : semester.counted
         ? `${credits(semester.points)} grade points over ${credits(semester.credits)} credits.`
-        : "Credits are on your Result or the course scheme; grades are your guess until results are out.";
+        : "Grades are your guess until results are out.";
     return `<section class="leave gpa-card" aria-label="This semester">
       <div class="section-head"><span class="section-label">This semester</span>${calc?.edited ? `<button type="button" class="text-button" data-gpa-reset>Start over</button>` : ""}</div>
       <div class="gpa-row gpa-head" aria-hidden="true"><span>Subject</span><span>Credits</span><span>Grade</span><span></span></div>
       <ol class="gpa-rows">${rows.map(subjectRow).join("")}</ol>
       <button type="button" class="text-button gpa-add" data-gpa-add>+ Add subject</button>
       <p class="gpa-note" data-gpa-out="note">${esc(note)}</p>
+      ${missing
+        ? `<p class="gpa-note gpa-plans"><a class="text-button" href="${MY_COURSES_URL}" target="_blank" rel="noreferrer">Get credits from My Courses<span aria-hidden="true"> ↗</span></a> Each course's lecture plan on CUIMS states them; the page there reads them in.</p>`
+        : fromPlan ? `<p class="gpa-note gpa-plans">Credits from each course's lecture plan on CUIMS.</p>` : ""}
     </section>`;
   }
 
@@ -178,9 +195,9 @@
 
   // The whole GPA half. `state`: working, resultWaiting, hasLogin, now.
   function renderGpa(calc, result, subjectLists, state = {}) {
-    const parts = gpaParts(calc, result, subjectLists);
+    const parts = gpaParts(calc, result, subjectLists, state.credits || {});
     return `${hero(parts)}
-      ${semesterCard(parts, calc)}
+      ${semesterCard(parts, calc, state)}
       ${aimCard(parts, calc)}
       ${pastCard(parts, calc, result, state)}
       <p class="attendance-foot">SGPA is each subject's grade points times its credits, added up, over the credits. CU's letters: A+ 10, A 9, B+ 8, B 7, C+ 6, C 5, D 4, F 0. A course marked Qualified carries no grade point. CU grades relatively, so a grade here is a guess until results are out. What you type stays in this browser.</p>`;

@@ -117,6 +117,7 @@
     marksWantedAt: 0,
     attendanceResult: null,
     resultWantedAt: 0,
+    attendanceCourseInfo: null,
     academicCalendar: "auto",
     attendanceRequests: [],
     attendanceSessionRequests: [],
@@ -144,7 +145,7 @@
   const PAGE_KEYS = { tabPageAt: 0, tabMenuOkAt: 0, pagesPausedUntil: 0, pagesPausedAt: 0, tabLimitedAt: 0 };
 
   // Everything read for one student. A different saved UID starts over.
-  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "gpaCalc", "lmsDeadlines", "attendanceMeta", "attendanceStatus"];
+  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "attendanceMeta", "attendanceStatus"];
 
   // A refusal the background met (pagesPausedUntil) or a CUIMS tab met
   // (tabLimitedAt: error.html or an empty menu) holds pages, unless a CUIMS
@@ -889,6 +890,56 @@
       return saveResult(await storage.get(DEFAULTS), read, false);
     }
 
+    // ---- My Courses and Lecture Plan (credits) ----
+
+    // What the student's open My Courses page hands over (my-courses.js):
+    // the course list, and each lecture plan read from it. Never requested
+    // from here. attendanceCourseInfo:
+    //   { savedAt, courses: { CODE: { code, title, section, type, plan, planAt } } }
+    const courseKey = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const shortText = (value, max = 80) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+    async function readCoursesUpdate(rows) {
+      const list = (Array.isArray(rows) ? rows : []).slice(0, 30).filter((row) => /^[A-Z0-9-]{4,16}$/i.test(String(row?.code || "").trim()));
+      if (!list.length) return null;
+      const { attendanceCourseInfo: saved } = await storage.get({ attendanceCourseInfo: null });
+      const before = saved?.courses || {};
+      const courses = {};
+      for (const [order, row] of list.entries()) {
+        const key = courseKey(row.code);
+        const old = before[key] || {};
+        // Storage does not keep key order: each course keeps its place.
+        courses[key] = { ...old, order, code: shortText(row.code, 16).toUpperCase(), title: shortText(row.title), section: shortText(row.section, 40), type: shortText(row.type, 30), hasPlan: row.hasPlan !== false };
+      }
+      // A course no longer listed belongs to an earlier semester: dropped.
+      const next = { savedAt: now(), courses };
+      await storage.set({ attendanceCourseInfo: next });
+      return next;
+    }
+
+    async function readCoursePlanUpdate(code, plan) {
+      const key = courseKey(code);
+      const credit = Number(plan?.credit);
+      if (!key || !Number.isFinite(credit) || credit < 0 || credit > 40) return null;
+      const { attendanceCourseInfo: saved } = await storage.get({ attendanceCourseInfo: null });
+      const courses = { ...(saved?.courses || {}) };
+      const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+      const kept = {
+        credit,
+        ltp: { lecture: number(plan.ltp?.lecture), tutorial: number(plan.ltp?.tutorial), practical: number(plan.ltp?.practical) },
+        subjectType: shortText(plan.subjectType, 12),
+        courseType: shortText(plan.courseType, 40),
+        category: shortText(plan.category, 40),
+        assessment: shortText(plan.assessment, 40),
+        delivery: shortText(plan.delivery, 40),
+        exams: (Array.isArray(plan.exams) ? plan.exams : []).slice(0, 40).map((exam) => ({ name: shortText(exam?.name, 50), max: number(exam?.max), weighted: number(exam?.weighted) })),
+      };
+      courses[key] = { code: shortText(code, 16).toUpperCase(), ...(courses[key] || {}), plan: kept, planAt: now() };
+      const next = { savedAt: Number(saved?.savedAt || 0) || now(), courses };
+      await storage.set({ attendanceCourseInfo: next });
+      return next;
+    }
+
     // ---- optional pages ----
 
     // The session was last seen signed out, and no CUIMS tab has shown its
@@ -1294,6 +1345,14 @@
       return exclusive(() => readResultUpdate(html));
     }
 
+    function ingestCoursesPage(rows) {
+      return exclusive(() => readCoursesUpdate(rows));
+    }
+
+    function ingestCoursePlan(code, plan) {
+      return exclusive(() => readCoursePlanUpdate(code, plan));
+    }
+
     // The saved UID changed: drop the last student's reads right away.
     function checkStudent() {
       return exclusive(async () => {
@@ -1301,7 +1360,7 @@
       });
     }
 
-    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, ingestResultPage, noteTabPage, checkStudent };
+    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, ingestResultPage, ingestCoursesPage, ingestCoursePlan, noteTabPage, checkStudent };
   }
 
   api.DAEMON_DEFAULTS = DEFAULTS;

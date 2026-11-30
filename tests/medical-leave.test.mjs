@@ -77,7 +77,8 @@ async function checkCard(page) {
   assert.match(before.chips[0], /2 days · 2 classes$/);
   assert.match(before.lede, /If approved, overall 75\.0% → 78\.9%/);
   assert.equal(before.beforeForm, true);
-  await page.click(".cc-ml .cc-dl-go");
+  // The card redraws on storage changes: click whichever button is there now.
+  await page.$eval(".cc-ml .cc-dl-go", (button) => button.click());
   const after = await page.evaluate(() => ({ from: document.getElementById("txtFromDate").value, to: document.getElementById("txtToDate").value, status: document.querySelector(".cc-ml .cc-dl-status").textContent, focused: document.activeElement?.id, proceeded: window.__proceeded }));
   const picker = (key) => `${key.slice(5, 7)}/${key.slice(8, 10)}/${key.slice(0, 4)}`;
   assert.equal(after.from, picker(campus(-4)));

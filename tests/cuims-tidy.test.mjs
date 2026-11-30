@@ -78,7 +78,7 @@ test("both manifests load the tidy layer on CUIMS, after the model it uses", () 
     // The calendar (holidays, last teaching day), the .ics export and the
     // marks model come before the layer that uses them; the Duty Leave and
     // Medical Leave cards after it, on the same models.
-    assert.deepEqual(entry.js, ["attendance-model.js", "academic-calendar.js", "calendar-export.js", "marks-model.js", "cuims-tidy.js", "duty-leave.js", "medical-leave.js"]);
+    assert.deepEqual(entry.js, ["attendance-model.js", "academic-calendar.js", "calendar-export.js", "marks-model.js", "cuims-tidy.js", "duty-leave.js", "medical-leave.js", "lecture-plan.js", "my-courses.js"]);
     // The signature themes' portal styles ride along; each only applies under its signature.
     assert.deepEqual(entry.css, ["cuims-tidy.css", "founders-cuims.css", "chalk-cuims.css"]);
     assert.equal(entry.all_frames, undefined, `${build}: top frame only`);

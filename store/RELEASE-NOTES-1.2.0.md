@@ -14,6 +14,10 @@ Android (`gecko_android`, same minimum as desktop).
   grade you expect give the SGPA, the CGPA after it, and the SGPA a target CGPA needs. Your
   CGPA and each semester's SGPA come from CUIMS's Result page, read once when asked; without
   it, earlier semesters can be typed as SGPA and credits. Nothing is requested while typing.
+- **Credits from CUIMS.** On CUIMS's My Courses and Lecture Plan page, a card reads each
+  course's lecture plan (the page's own Download PDF, one every eight seconds, read on the
+  device by `lecture-plan.js`) and the calculator fills in every course's credits. The row
+  under each course shows its credits and L-T-P split.
 - **Due tab**: every LMS assignment and quiz deadline from the LMS's own calendar service,
   grouped Overdue / Today / Tomorrow / This week / Later, with Add to calendar.
 - **Last Bench**, a chalkboard theme for exam season and the first signature theme open to
@@ -54,8 +58,12 @@ gave four semesters and the stated CGPA, and every semester's SGPA worked out fr
 matched the SGPA CUIMS prints ("Qualified" left out); the GPA calculator filled this semester's
 ten subjects and the CGPA from CUIMS. The LMS opened through CUIMS's SSO, the open LMS page
 handed its session key over, and the Due tab listed the four deadlines the LMS's own Timeline
-service returned. My Time Table's course table lists only code and title, so credits are not
-read from it.
+service returned. My Time Table's course table lists only code and title; credits are in each
+course's lecture plan on My Courses.
+
+Later the same night, the My Courses card on the real page: nine lecture plans read in 73 s
+with no refusal, each course's credits and L-T-P shown under it, and the GPA calculator
+filled with nine of ten courses' credits (the summer-training course has no plan).
 
 A second sign-in 90 s after that session met CUIMS's page limit (empty menu); the extension
 reported it as a page limit, not a sign-out. Firefox for Android has only been linted and

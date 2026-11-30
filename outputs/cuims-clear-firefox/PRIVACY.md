@@ -97,6 +97,15 @@ image on your device; sharing it is up to you. Uninstalling the extension remove
   extension storage so it is there next time, and is cleared with the student's other
   reads when the saved UID changes or Clear login is pressed. The figures are worked out
   on the device; the calculator makes no request.
+- **Credits from My Courses.** On CUIMS's My Courses and Lecture Plan page, the course
+  list (code, name, section, type) is kept in local extension storage when the page opens,
+  with no request. When the student presses Read on the card there, the extension makes
+  the page's own Download PDF postback for each course not read yet, one every eight
+  seconds, stopping at the first answer that is not a PDF, and reads each lecture plan on
+  the device. Only the course's credits, its lecture/tutorial/practical split, its types
+  and its assessment model (exam names with their maximum and weighted marks) are kept;
+  the PDF itself, staff names and everything else in it are not. No file is downloaded
+  and nothing is saved on CUIMS. This is cleared with the student's other reads.
 - **Last Bench theme.** Its handwriting font (Kalam, by Indian Type Foundry, under the SIL
   Open Font License) is bundled in the extension and loaded from it; no font is fetched
   from the web.

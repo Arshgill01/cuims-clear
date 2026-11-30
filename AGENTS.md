@@ -56,6 +56,10 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
 - GPA calculator (`gpa-view.js`, maths in `marks-model.js`: `sgpaOf`, `pastOf`,
   `gpaOutlook`, `gpaSeed`): no request; what is typed is `gpaCalc` in storage.local, a
   STUDENT_KEY. Typing patches only `[data-gpa-out]` nodes (`patchGpa`) so the caret stays.
+- Credits: only in each course's lecture plan PDF on `frmMyCourse.aspx` (a postback per
+  course). `my-courses.js` reads them from the tab when the student presses Read, 8 s
+  apart; `lecture-plan.js` parses the Reporting Services PDF with DecompressionStream (no
+  library). Kept in `attendanceCourseInfo` (STUDENT_KEY), ingested by the daemon.
 - Signature themes change more than colour: `signature` in `themes.js` sets
   `data-signature` (popup) / `data-cc-signature` (CUIMS, LMS). Founding 100 / Black Card:
   `founders*.css`; Last Bench: `chalk*.css`, every rule scoped (tests check), Kalam bundled
