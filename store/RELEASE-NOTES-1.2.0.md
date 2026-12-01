@@ -74,3 +74,11 @@ filled with nine of ten courses' credits (the summer-training course has no plan
 A second sign-in 90 s after that session met CUIMS's page limit (empty menu); the extension
 reported it as a page limit, not a sign-out. Firefox for Android has only been linted and
 rendered at phone size.
+
+On 1 Dec, a Firefox test of the card failed every plan: in a Firefox content script the
+buffer a Response builds belongs to the page, and slicing it was refused. Fixed by copying the
+bytes first (`tests/courses.test.mjs` runs the card in Firefox now); then live in Firefox, with
+the session carried over from a Chrome sign-in: nine plans in 74 s, no refusal. Each plan's
+assessment table, read live, matched Marks View's row names one to one; long names wrap onto a
+second line, and one table ran onto the next page under the page header and footer. With both
+handled, all nine plans add up to 100.

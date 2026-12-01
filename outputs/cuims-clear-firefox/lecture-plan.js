@@ -268,7 +268,12 @@
   // A cell that is only a number: "60", "7.5" ("Worksheet/Projects 1" is a
   // name, not a 1).
   const amount = (text) => (/^\d+(?:\.\d+)?$/.test(String(text ?? "").trim()) ? Number(String(text).trim()) : null);
-  const lineYs = (items, page, below) => [...new Set(items.filter((item) => item.page === page && item.y < below).map((item) => Math.round(item.y * 10) / 10))].sort((a, b) => b - a);
+  // Every page carries a header ("LECTURE PLAN", "Printed on …", y ≈ 756)
+  // and a footer ("Page 3 of 5", who uploaded and approved it, y ≈ 37) on a
+  // 792pt page: not part of any table, and a table running to the foot of a
+  // page must not end at the footer's gap.
+  const inBody = (item) => item.y > 60 && item.y < 745;
+  const lineYs = (items, page, below) => [...new Set(items.filter((item) => item.page === page && inBody(item) && item.y < below).map((item) => Math.round(item.y * 10) / 10))].sort((a, b) => b - a);
 
   // The table under "Assessment Model": Sr No, Exam Name, Max Marks,
   // Weighted Marks. Each cell goes to the heading nearest it. A name too long
@@ -295,7 +300,7 @@
           ended = !fresh || exams.length > 0;
           break;
         }
-        const cells = items.filter((item) => item.page === page && same(item.y, lineY)).sort((a, b) => a.x - b.x);
+        const cells = items.filter((item) => item.page === page && inBody(item) && same(item.y, lineY)).sort((a, b) => a.x - b.x);
         if (cells.some((cell) => cell.text.toLowerCase() === "exam name")) {
           heads = cells;
           lastY = lineY;

@@ -36,13 +36,15 @@ export function lecturePlanPdf({ code = "24ABT-101", credit = "4.00", ltp = [3, 
     return { out, y };
   };
   const split = splitAt == null ? exams.length : splitAt;
-  let page2 = "\r\nq\r\n" + cell(250.3, 624.978, "Assessment Model", "F3", 9.999) + header(606.978);
+  // Every page's header and footer, as the real plans have them.
+  const furniture = (page) => cell(163.9, 756.4, "LECTURE PLAN", "F5", 11.999) + cell(451.3, 761.2, "Printed on 1/1/2026 9:00:00 AM", "F3", 7) + cell(20, 36.3, "Uploaded by E1 :: A. Teacher", "F3", 6) + cell(265.8, 37.3, `Page ${page} of 5`) + cell(444, 36.3, "Approved by E2 :: B. Teacher", "F3", 6);
+  let page2 = "\r\nq\r\n" + furniture(3) + cell(250.3, 624.978, "Assessment Model", "F3", 9.999) + header(606.978);
   const before = rows(exams.slice(0, split), 0, 588.978);
   page2 += before.out;
   let page3 = "";
   let endY = before.y;
   if (split < exams.length) {
-    page3 = "\r\nq\r\n" + (repeatHeader ? header(720) : "");
+    page3 = "\r\nq\r\n" + furniture(4) + (repeatHeader ? header(720) : "");
     const after = rows(exams.slice(split), split, repeatHeader ? 702 : 720);
     page3 += after.out;
     endY = after.y;
