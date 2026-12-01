@@ -18,9 +18,20 @@
     return text;
   };
 
+  // Bytes this script owns. In a Firefox content script a buffer that a
+  // Response built hands back belongs to the page, and slicing it (subarray)
+  // is refused ("Permission denied to access property constructor"): copy
+  // it, which reads the bytes without asking for its constructor.
+  function own(bytes) {
+    const source = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+    const out = new Uint8Array(source.length);
+    out.set(source);
+    return out;
+  }
+
   async function inflate(bytes) {
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    return own(await new Response(stream).arrayBuffer());
   }
 
   // Every Flate stream that is not an image: the pages' content.
@@ -195,7 +206,7 @@
   }
 
   async function readItems(bytes) {
-    const pdf = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const pdf = own(bytes);
     if (latin1(pdf.subarray(0, 8)).indexOf("%PDF-") < 0) return [];
     const items = [];
     let page = 0;

@@ -105,24 +105,34 @@
     if (!todo.length) return;
     Object.assign(state, { running: true, done: 0, total: todo.length, message: "", tone: "" });
     render();
+    const unread = [];
     for (const [index, row] of todo.entries()) {
       if (index) await wait(GAP_MS);
       state.message = `Reading ${row.title || row.code}…`;
       render();
+      let bytes;
       try {
-        const plan = await Plan.readPlan(await fetchPlan(row.target));
-        if (plan && (!plan.code || key(plan.code) === key(row.code))) {
-          send({ type: "cuims-clear:course-plan", code: row.code, plan });
-          saved = { ...(saved || {}), courses: { ...(saved?.courses || {}), [key(row.code)]: { ...(saved?.courses?.[key(row.code)] || {}), plan } } };
-        }
-        state.done += 1;
+        bytes = await fetchPlan(row.target);
       } catch {
         Object.assign(state, { running: false, tone: "bad", message: "CUIMS didn't send that lecture plan, so CUIMS Clear stopped. It may be limiting pages for a while: try again in 15 minutes." });
         render();
         return;
       }
+      // A PDF came but did not read as a plan: not CUIMS limiting pages, so
+      // carry on with the rest and say which ones.
+      let plan = null;
+      try {
+        plan = await Plan.readPlan(bytes);
+      } catch {}
+      if (plan && (!plan.code || key(plan.code) === key(row.code))) {
+        send({ type: "cuims-clear:course-plan", code: row.code, plan });
+        saved = { ...(saved || {}), courses: { ...(saved?.courses || {}), [key(row.code)]: { ...(saved?.courses?.[key(row.code)] || {}), plan } } };
+      } else unread.push(row.title || row.code);
+      state.done += 1;
     }
-    Object.assign(state, { running: false, tone: "good", message: "Done. The GPA calculator in the extension's Marks tab now has these credits." });
+    Object.assign(state, unread.length
+      ? { running: false, tone: "bad", message: `CUIMS sent every plan, but CUIMS Clear couldn't read ${unread.length === todo.length ? "them" : unread.join(", ")}. Type ${unread.length === 1 ? "its" : "their"} credits in the calculator.` }
+      : { running: false, tone: "good", message: "Done. The GPA calculator in the extension's Marks tab now has these credits." });
     render();
   }
 

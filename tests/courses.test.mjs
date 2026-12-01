@@ -1,7 +1,7 @@
 // Credits from CUIMS's My Courses and Lecture Plan page: the lecture plan
 // reader, the daemon keeping what the page hands over, the GPA calculator
-// filling credits from it, and the page's card in a real browser (when
-// CHROME_BIN is set).
+// filling credits from it, and the page's card in real browsers (when
+// CHROME_BIN / FIREFOX_BIN are set).
 import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
@@ -46,6 +46,15 @@ test("the plan reader: escapes, a TJ array, hex glyphs left out, and anything th
   assert.equal(await P.readPlan(new TextEncoder().encode("<html>Whoops</html>")), null);
   assert.equal(await P.readPlan(new Uint8Array(0)), null);
   assert.equal(P.parsePlan([{ page: 0, x: 1, y: 2, size: 8, text: "Credit" }]), null, "a Credit heading with no value");
+});
+
+test("the plan reader copies what it is handed: a buffer, a view into one, or another realm's bytes", async () => {
+  const pdf = lecturePlanPdf();
+  const padded = new Uint8Array(pdf.length + 8);
+  padded.set(pdf, 4);
+  const foreign = vm.runInNewContext("new Uint8Array(length)", { length: pdf.length });
+  foreign.set(pdf);
+  for (const bytes of [pdf.buffer.slice(0), padded.subarray(4, 4 + pdf.length), foreign]) assert.equal((await P.readPlan(bytes))?.credit, 4);
 });
 
 test("the daemon keeps My Courses' list and each plan, drops last semester's courses, and forgets them with the student", async () => {
@@ -173,6 +182,49 @@ browserTest("My Courses: the list goes over at once; Read gets each plan eight s
     assert.deepEqual(await popup.$$eval("[data-gpa-field=credits][data-gpa-row]", (nodes) => nodes.map((node) => [node.value, node.classList.contains("is-from-plan")])), [["4", true], ["", false], ["", false]]);
     assert.ok(await popup.$('a[href="https://students.cuchd.in/frmMyCourse.aspx"]'));
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+// Firefox runs the card in a content-script sandbox: there a buffer a
+// Response builds belongs to the page, and slicing it was refused, so every
+// plan failed to read while the card blamed CUIMS. (Firefox's BiDi can't show
+// a POST's body, so the posts are told apart by order.)
+const FIREFOX = process.env.FIREFOX_BIN;
+(FIREFOX && existsSync(FIREFOX) ? test : test.skip)("Firefox: the card reads a lecture plan in the content-script sandbox, and names a PDF it can't read", { timeout: 60_000 }, async () => {
+  const { default: puppeteer } = await import("puppeteer-core");
+  const browser = await puppeteer.launch({ browser: "firefox", executablePath: FIREFOX, headless: true, enableExtensions: true });
+  try {
+    const page = (await browser.pages())[0] || (await browser.newPage());
+    await browser.installExtension(path.resolve("outputs/cuims-clear-firefox"));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const posts = [];
+    const answers = [Buffer.from(lecturePlanPdf()), Buffer.from("%PDF-1.3\r\nnot a lecture plan\r\n%%EOF\r\n", "latin1")];
+    await page.setRequestInterception(true);
+    page.on("request", async (request) => {
+      const url = new URL(request.url());
+      try {
+        if (url.host === "students.cuchd.in" && url.pathname === "/frmMyCourse.aspx" && request.method() === "POST") {
+          posts.push(Date.now());
+          await request.respond({ status: 200, contentType: "application/pdf", headers: { "content-disposition": "attachment; filename=LecturePlan.pdf" }, body: answers[posts.length - 1] });
+        } else if (url.host === "students.cuchd.in" && url.pathname === "/frmMyCourse.aspx") {
+          await request.respond({ status: 200, contentType: "text/html", body: readFileSync(new URL("./fixtures/cuims/my-courses.html", import.meta.url), "utf8") });
+        } else await request.respond({ status: 204, body: "" });
+      } catch {}
+    });
+    await page.goto("https://students.cuchd.in/frmMyCourse.aspx");
+    await page.waitForSelector(".cc-mc .cc-dl-go", { timeout: 15_000 });
+    assert.equal(await page.$eval(".cc-mc .cc-dl-go", (node) => node.textContent), "Read 2 lecture plans");
+    await page.$eval(".cc-mc .cc-dl-go", (button) => button.click());
+    await page.waitForFunction(() => document.querySelector(".cc-mc .cc-dl-status")?.dataset.tone, { timeout: 25_000 });
+    const after = await page.evaluate(() => ({ tone: document.querySelector(".cc-mc .cc-dl-status").dataset.tone, status: document.querySelector(".cc-mc .cc-dl-status").textContent, chips: [...document.querySelectorAll(".cc-mc-credit")].map((node) => node.textContent), button: document.querySelector(".cc-mc .cc-dl-go").textContent }));
+    assert.equal(posts.length, 2);
+    assert.ok(posts[1] - posts[0] >= 7_900, `eight seconds apart (${posts[1] - posts[0]} ms)`);
+    assert.deepEqual(after.chips, ["4 credits · L3 T1 P0"]);
+    assert.equal(after.tone, "bad");
+    assert.equal(after.status, "CUIMS sent every plan, but CUIMS Clear couldn't read Invented Lab. Type its credits in the calculator.");
+    assert.equal(after.button, "Read 1 lecture plan");
   } finally {
     await browser.close();
   }
