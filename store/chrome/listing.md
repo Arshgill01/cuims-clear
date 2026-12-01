@@ -14,7 +14,7 @@ CUIMS Clear is an independent student-built extension for Chandigarh University 
 • Optionally save your UID and password in the extension popup to fill CUIMS login automatically, or enter them directly on the portal.
 • Read the login CAPTCHA on your device with the extension's own solver, and press Login for you (up to three tries).
 • See your attendance on the Attendance tab without opening CUIMS: per-subject and overall percentages, how many classes you can skip at 75% per subject and 90% overall, approved and pending leave, and today's classes.
-• See your marks on the Marks tab, weighted the way CU counts internal marks (each kind of assessment by its CU share, not the raw marks it was held for): your average, the raw total and every subject, with a switch for whether Aptitude and Soft Skills count.
+• See your marks on the Marks tab, weighted the way CU counts internal marks (each assessment at the weight its course's lecture plan gives it, or each kind at its CU share, not the raw marks it was held for): your average, the raw total and every subject, with a switch for whether Aptitude and Soft Skills count.
 • File duty leave faster: CUIMS's Duty Leave page opens straight on External, and one button fills its form from the classes you were marked absent in. You add the reason and proof, then Save.
 • Hide promotional event dialogs and feedback interruptions with optional quiet-mode controls. Dialogs you open yourself, and CUIMS's online tests, are left alone.
 • Open CUIMS or the LMS from the extension popup.
@@ -30,7 +30,7 @@ Optional saved UID/password, attendance figures and extension preferences are st
 Use Clear login in the popup to remove your saved UID/password and attendance. Uninstalling CUIMS Clear removes its local storage.
 
 What changed in 1.2
-A GPA calculator and your grades from CUIMS's Result on the Marks tab; a Due tab with every LMS deadline; Last Bench, a chalkboard theme; Since you last looked, absences worth checking and a toolbar badge for subjects under your goal; what each end-term needs; a Medical Leave helper on CUIMS. When CUIMS redesigns a page, the popup says so instead of showing it as empty.
+A GPA calculator and your grades from CUIMS's Result on the Marks tab; marks weighted by each course's own lecture plan; a Due tab with every LMS deadline; Last Bench, a chalkboard theme; Since you last looked, absences worth checking and a toolbar badge for subjects under your goal; what each end-term needs; a Medical Leave helper on CUIMS. When CUIMS redesigns a page, the popup says so instead of showing it as empty.
 
 What changed in 1.1
 Marks are weighted the way CU counts them, so percentages match CU's; a new Marks tab shows them without opening CUIMS, with a switch for Aptitude and Soft Skills. Duty Leave opens straight on External and fills CUIMS's form for you, up to the reason, proof and Save.

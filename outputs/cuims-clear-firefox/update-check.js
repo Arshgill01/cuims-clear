@@ -35,6 +35,7 @@
   const NOTES = {
     "1.2.0": [
       "A GPA calculator on the Marks tab: pick the grade you expect in each subject for your SGPA, the CGPA it leaves, and the SGPA a target CGPA needs. Your CGPA comes from CUIMS's Result, and each course's credits from its lecture plan on My Courses.",
+      "Marks weighted by each course's own scheme: read the lecture plans on CUIMS's My Courses page and every assessment counts at the weight its plan gives it.",
       "A Due tab with every LMS assignment and quiz deadline, grouped by day, and Add to calendar.",
       "Last Bench, a chalkboard theme for exam season, for everyone: on the Theme tab.",
       "Since you last looked, absences worth checking with your teacher, a toolbar badge for subjects under your goal, what each end-term needs, and a Medical Leave helper on CUIMS.",

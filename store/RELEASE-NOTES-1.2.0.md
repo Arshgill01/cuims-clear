@@ -18,6 +18,11 @@ Android (`gecko_android`, same minimum as desktop).
   course's lecture plan (the page's own Download PDF, one every eight seconds, read on the
   device by `lecture-plan.js`) and the calculator fills in every course's credits. The row
   under each course shows its credits and L-T-P split.
+- **Marks by each course's own scheme.** The same lecture plan lists every assessment with its
+  maximum and weighted marks. Once read, each row of Marks View counts at its own weight (the
+  hybrid course's MSTs at 5 each, worksheets at 2, and so on) instead of CU's fixed shares, and
+  the end-term figure uses the plan's split, so hybrids and Aptitude get one too. A plan that
+  doesn't add up to 100, or misses a posted row, is not used and the course keeps CU's shares.
 - **Due tab**: every LMS assignment and quiz deadline from the LMS's own calendar service,
   grouped Overdue / Today / Tomorrow / This week / Later, with Add to calendar.
 - **Last Bench**, a chalkboard theme for exam season and the first signature theme open to
@@ -44,10 +49,11 @@ Notes to reviewer: `approval_notes` in the same file (the "Since 1.2" sentences 
 
 ## In the extension (What's new card, update-check.js)
 
-1. A GPA calculator on the Marks tab: give each subject its credits and the grade you expect for your SGPA, the CGPA it leaves, and the SGPA a target CGPA needs. Your CGPA and every semester's SGPA come from CUIMS's Result.
-2. A Due tab with every LMS assignment and quiz deadline, grouped by day, and Add to calendar.
-3. Last Bench, a chalkboard theme for exam season, for everyone: on the Theme tab.
-4. Since you last looked, absences worth checking with your teacher, a toolbar badge for subjects under your goal, what each end-term needs, and a Medical Leave helper on CUIMS.
+1. A GPA calculator on the Marks tab: pick the grade you expect in each subject for your SGPA, the CGPA it leaves, and the SGPA a target CGPA needs. Your CGPA comes from CUIMS's Result, and each course's credits from its lecture plan on My Courses.
+2. Marks weighted by each course's own scheme: read the lecture plans on CUIMS's My Courses page and every assessment counts at the weight its plan gives it.
+3. A Due tab with every LMS assignment and quiz deadline, grouped by day, and Add to calendar.
+4. Last Bench, a chalkboard theme for exam season, for everyone: on the Theme tab.
+5. Since you last looked, absences worth checking with your teacher, a toolbar badge for subjects under your goal, what each end-term needs, and a Medical Leave helper on CUIMS.
 
 ## Checked against the live portal (30 Nov 2026)
 

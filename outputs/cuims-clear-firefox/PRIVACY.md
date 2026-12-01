@@ -103,7 +103,8 @@ image on your device; sharing it is up to you. Uninstalling the extension remove
   the page's own Download PDF postback for each course not read yet, one every eight
   seconds, stopping at the first answer that is not a PDF, and reads each lecture plan on
   the device. Only the course's credits, its lecture/tutorial/practical split, its types
-  and its assessment model (exam names with their maximum and weighted marks) are kept;
+  and its assessment model (exam names with their maximum and weighted marks, which the
+  Marks tab and Marks View use to weigh that course's marks) are kept;
   the PDF itself, staff names and everything else in it are not. No file is downloaded
   and nothing is saved on CUIMS. This is cleared with the student's other reads.
 - **Last Bench theme.** Its handwriting font (Kalam, by Indian Type Foundry, under the SIL
