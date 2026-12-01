@@ -11,6 +11,9 @@
 
 (function (root) {
   const api = root.CuimsLecturePlan || (root.CuimsLecturePlan = {});
+  // Bumped when the reader learns to read plans better: a plan read by an
+  // older one is offered for reading again.
+  const READER = 2;
 
   const latin1 = (bytes) => {
     let text = "";
@@ -262,29 +265,82 @@
     return String(text ?? "").trim() !== "" && Number.isFinite(value) ? value : null;
   };
 
+  // A cell that is only a number: "60", "7.5" ("Worksheet/Projects 1" is a
+  // name, not a 1).
+  const amount = (text) => (/^\d+(?:\.\d+)?$/.test(String(text ?? "").trim()) ? Number(String(text).trim()) : null);
+  const lineYs = (items, page, below) => [...new Set(items.filter((item) => item.page === page && item.y < below).map((item) => Math.round(item.y * 10) / 10))].sort((a, b) => b - a);
+
+  // The table under "Assessment Model": Sr No, Exam Name, Max Marks,
+  // Weighted Marks. Each cell goes to the heading nearest it. A name too long
+  // for its cell wraps onto a line of its own, with the marks on the first
+  // line: that line joins the name above it. A table that runs to the foot of
+  // a page goes on at the top of the next, under its headings again or not.
   function assessmentModel(items) {
     const title = find(items, "Assessment Model");
     const head = items.find((item) => title && item.page === title.page && item.text.toLowerCase() === "exam name" && item.y < title.y);
     if (!head) return [];
-    const heads = row(items, head);
-    const at = (name) => heads.find((item) => item.text.toLowerCase() === name);
-    const cols = { name: at("exam name"), max: at("max marks"), weighted: at("weighted marks") };
-    if (!cols.name || !cols.max) return [];
-    const lines = [...new Set(items.filter((item) => item.page === head.page && item.y < head.y - 3).map((item) => Math.round(item.y * 10) / 10))].sort((a, b) => b - a);
+    let heads = row(items, head);
     const exams = [];
+    let page = head.page;
     let lastY = head.y;
-    for (const lineY of lines) {
-      // Rows are evenly spaced; a gap twice that ends the table.
-      if (lastY - lineY > 30) break;
-      const cells = items.filter((item) => item.page === head.page && same(item.y, lineY));
-      const near = (col) => col && cells.reduce((best, item) => (!best || Math.abs(centre(item) - centre(col)) < Math.abs(centre(best) - centre(col)) ? item : best), null);
-      const name = near(cols.name);
-      const max = number(near(cols.max)?.text);
-      if (!name || max == null || /^\d+$/.test(name.text)) break;
-      const weighted = number(near(cols.weighted)?.text);
-      exams.push({ name: name.text, max, weighted: weighted ?? max });
-      lastY = lineY;
-      if (exams.length > 30) break;
+    let lastExamY = null;
+    let pending = "";
+    for (let pages = 0; pages < 4; pages += 1) {
+      const fresh = page !== head.page;
+      let ended = false;
+      let sawRow = false;
+      for (const lineY of lineYs(items, page, lastY - 3)) {
+        // Rows are evenly spaced; a gap twice that ends the table.
+        if (!(fresh && !sawRow) && lastY - lineY > 30) {
+          ended = !fresh || exams.length > 0;
+          break;
+        }
+        const cells = items.filter((item) => item.page === page && same(item.y, lineY)).sort((a, b) => a.x - b.x);
+        if (cells.some((cell) => cell.text.toLowerCase() === "exam name")) {
+          heads = cells;
+          lastY = lineY;
+          sawRow = true;
+          continue;
+        }
+        const by = {};
+        for (const cell of cells) {
+          const nearest = heads.reduce((best, item) => (Math.abs(centre(item) - centre(cell)) < Math.abs(centre(best) - centre(cell)) ? item : best), heads[0]);
+          (by[nearest.text.toLowerCase()] ||= []).push(cell.text);
+        }
+        const name = (by["exam name"] || []).join(" ");
+        const max = amount(by["max marks"]?.[0]);
+        const weighted = amount(by["weighted marks"]?.[0]);
+        const serial = by["sr no"]?.[0];
+        const stray = Object.keys(by).some((key) => !["sr no", "exam name", "max marks", "weighted marks"].includes(key));
+        if (stray || (serial != null && amount(serial) == null)) {
+          ended = true;
+          break;
+        }
+        if (name && max != null) {
+          exams.push({ name: `${pending} ${name}`.trim(), max, weighted: weighted ?? max });
+          pending = "";
+          lastExamY = lineY;
+        } else if (name && !by["max marks"] && !by["weighted marks"]) {
+          // A wrapped name: its second line, close under the row above;
+          // else the start of the next row's name.
+          if (lastExamY != null && lastExamY - lineY < 14 && !pending) exams[exams.length - 1].name += ` ${name}`;
+          else if (fresh && !sawRow) {
+            ended = true;
+            break;
+          } else pending = `${pending} ${name}`.trim();
+        } else if (!name && serial == null) {
+          ended = true;
+          break;
+        }
+        sawRow = true;
+        lastY = lineY;
+        if (exams.length > 40) break;
+      }
+      if (ended || !exams.length || !items.some((item) => item.page === page + 1)) break;
+      page += 1;
+      lastY = Infinity;
+      lastExamY = null;
+      pending = "";
     }
     return exams;
   }
@@ -308,6 +364,7 @@
       assessment: kind["mode of assessment"] || "",
       delivery: kind["mode of delivery"] || "",
       exams: assessmentModel(items),
+      reader: READER,
     };
   }
 
@@ -319,4 +376,5 @@
   api.textItems = textItems;
   api.parsePlan = parsePlan;
   api.readPlan = readPlan;
+  api.READER = READER;
 })(globalThis);

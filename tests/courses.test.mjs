@@ -34,6 +34,7 @@ test("a lecture plan gives its code, credits, L-T-P, types and assessment model,
       { name: "Mid-Semester Test-1", max: 20, weighted: 10 },
       { name: "Surprise Test", max: 12, weighted: 4 },
     ],
+    reader: P.READER,
   });
   assert.equal(JSON.stringify(plan).includes("Teacher"), false, "no names kept");
   const practical = plain(await P.readPlan(lecturePlanPdf({ code: "24ABP-102", credit: "1.00", ltp: [0, 0, 2], subjectType: "P", exams: [["Continuous Evaluation", 60, 60]] })));

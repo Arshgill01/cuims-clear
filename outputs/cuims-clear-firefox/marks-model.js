@@ -15,6 +15,12 @@
 // share, over the kinds held so far. For a theory course that is exactly
 // CU's internal: assignment 10, surprise test 4, quiz 4, MSTs 20,
 // attendance 2.
+//
+// Better still is the course's own scheme: each lecture plan (CUIMS's My
+// Courses page) lists every assessment with its maximum and the marks it is
+// weighted to, and CUIMS's Marks View names its rows the same way. Where a
+// course's plan is known, adds up to 100 and has a weight for every row
+// posted, each row counts at its own weight; otherwise the shares above.
 
 (function (root) {
   const api = root.CuimsMarks || (root.CuimsMarks = {});
@@ -74,34 +80,94 @@
     return { key: `other:${stem.toLowerCase()}`, label: stem };
   }
 
-  // A subject's kinds, each with its pooled marks and its share.
-  function kindsOf(items) {
+  // A subject's kinds, each with its pooled marks and its share. With
+  // `weights` (one per item, from the course's plan) a kind's share is its
+  // rows' weights, and each row counts at its own.
+  function kindsOf(items, weights = null) {
     const groups = new Map();
-    for (const item of items) {
+    items.forEach((item, index) => {
       const kind = kindOf(item.name);
       let group = groups.get(kind.key);
       if (!group) {
-        group = { key: kind.key, label: kind.label, fixed: kind.weight ?? null, got: 0, max: 0, sitting: 0, items: [] };
+        group = { key: kind.key, label: kind.label, fixed: kind.weight ?? null, got: 0, max: 0, sitting: 0, planned: 0, planPoints: 0, items: [] };
         groups.set(kind.key, group);
       }
       group.got += item.got;
       group.max += item.max;
       group.sitting = Math.max(group.sitting, item.max);
+      if (weights) {
+        group.planned += weights[index];
+        group.planPoints += (item.got / item.max) * weights[index];
+      }
       group.items.push(item);
-    }
-    return [...groups.values()].map(({ fixed, sitting, ...group }) => {
+    });
+    return [...groups.values()].map(({ fixed, sitting, planned, planPoints, ...group }) => {
+      const percent = (group.got / group.max) * 100;
+      if (weights) return { ...group, weight: planned, guessed: false, percent, points: planPoints };
       const weight = fixed ?? sitting;
       // A kind CU's scheme does not name: its share is a guess (its maximum).
       const guessed = group.key.startsWith("other:");
-      return { ...group, weight, guessed, percent: (group.got / group.max) * 100, points: (group.got / group.max) * weight };
+      return { ...group, weight, guessed, percent, points: (group.got / group.max) * weight };
     });
+  }
+
+  // ---- a course's own scheme, from its lecture plan ----
+
+  const nameKey = (value) => clean(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const codeKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // The end-term part of a plan: "External Theory", "External Viva / Voce",
+  // "End Term Hybrid Theory", "Practical Evaluations". Mid-terms are not.
+  const EXTERNAL = /^external\b|\bend[\s-]*(?:term|sem)|practical\s*evaluation|\bviva\b/i;
+
+  // A plan's assessments split into the internal ones (what Marks View
+  // posts) and the end term, or null when the plan does not add up to 100
+  // (a table cut short, or misread).
+  function planScheme(plan) {
+    const exams = (plan?.exams || []).filter((exam) => exam && clean(exam.name) && exam.max > 0 && Number.isFinite(exam.weighted) && exam.weighted >= 0);
+    const sum = (list) => list.reduce((total, exam) => total + exam.weighted, 0);
+    if (!exams.length || Math.abs(sum(exams) - 100) > 0.5) return null;
+    const internal = exams.filter((exam) => !EXTERNAL.test(exam.name));
+    const external = exams.filter((exam) => EXTERNAL.test(exam.name));
+    return { internal, external, internalMax: sum(internal), externalMax: sum(external) };
+  }
+
+  // Each posted row's weight under the plan: the assessment of the same
+  // name, else the one weight the plan gives every assessment of its kind
+  // and maximum ("Experiment-9" when the plan lists experiments at 4.5).
+  // Null when any row has none: the course then keeps CU's shares.
+  function planWeights(items, scheme) {
+    if (!scheme || !items.length) return null;
+    const byName = new Map(scheme.internal.map((exam) => [nameKey(exam.name), exam]));
+    const weights = [];
+    for (const item of items) {
+      let exam = byName.get(nameKey(item.name));
+      if (!exam) {
+        const kind = kindOf(item.name).key;
+        const like = scheme.internal.filter((entry) => kindOf(entry.name).key === kind && entry.max === item.max);
+        if (like.length && like.every((entry) => entry.weighted === like[0].weighted)) exam = like[0];
+      }
+      if (!exam) return null;
+      weights.push(exam.weighted);
+    }
+    return weights;
+  }
+
+  // The plan for a subject: given directly, or looked up by course code in
+  // My Courses' list ({ KEY: { plan } }).
+  function planFor(subject, options) {
+    if (options.plan) return options.plan;
+    const course = options.plans?.[codeKey(subject?.code)];
+    return course?.plan || null;
   }
 
   // A subject read for display and averaging. `counts` says whether it goes
   // into the average; `reason` says why not.
   function scoreSubject(subject, options = {}) {
     const items = (subject.items || []).filter((item) => item && item.max > 0 && Number.isFinite(item.got));
-    const kinds = kindsOf(items);
+    const known = planFor(subject, options);
+    const scheme = planScheme(known);
+    const weights = planWeights(items, scheme);
+    const kinds = kindsOf(items, weights);
     const outOf = kinds.reduce((sum, kind) => sum + kind.weight, 0);
     const points = kinds.reduce((sum, kind) => sum + kind.points, 0);
     const raw = { got: items.reduce((sum, item) => sum + item.got, 0), max: items.reduce((sum, item) => sum + item.max, 0) };
@@ -122,6 +188,11 @@
       percent: outOf > 0 ? (points / outOf) * 100 : null,
       raw: { ...raw, percent: raw.max > 0 ? (raw.got / raw.max) * 100 : null },
       absent: items.filter((item) => item.absent).length,
+      // "plan" when the course's own lecture plan weighs it, else "cu".
+      scheme: weights ? "plan" : "cu",
+      plan: weights ? scheme : null,
+      // A plan was read for the course (used or not).
+      planKnown: Boolean(known),
       counts: !reason,
       reason,
     };
@@ -231,10 +302,18 @@
   };
 
   function schemeNote(subject) {
+    const score = subject?.kinds ? subject : scoreSubject(subject);
+    if (score.plan) {
+      // The plan's internal assessments by kind: "Assignments 6 · MSTs 10 …".
+      const parts = kindsOf(score.plan.internal.map((exam) => ({ name: exam.name, max: exam.max, got: 0 })), score.plan.internal.map((exam) => exam.weighted)).map((kind) => `${kind.label} ${round2(kind.weight)}`);
+      const end = score.plan.externalMax > 0 ? ` The end term is the other ${round2(score.plan.externalMax)}.` : "";
+      return `From this course's lecture plan: internal ${round2(score.plan.internalMax)} (${parts.join(" · ")}), out of the assessments held so far.${end}`;
+    }
     const type = courseType(subject);
-    const guessed = kindsOf((subject?.items || []).filter((item) => item && item.max > 0)).filter((kind) => kind.guessed).map((kind) => kind.label);
+    const guessed = score.kinds.filter((kind) => kind.guessed).map((kind) => kind.label);
     const base = SCHEME_NOTES[type] || "Each kind counts at its own maximum.";
-    return guessed.length ? `${base} Not in CU's scheme, so counted at its maximum: ${guessed.join(", ")}.` : base;
+    const own = !score.code ? "" : score.planKnown ? " Its lecture plan doesn't give a weight for every assessment here, so these shares instead." : " Read the lecture plans on CUIMS's My Courses page for this course's own weights.";
+    return `${base}${guessed.length ? ` Not in CU's scheme, so counted at its maximum: ${guessed.join(", ")}.` : ""}${own}`;
   }
 
   // What the end-term exam needs for a course total of each target, if the
@@ -245,11 +324,13 @@
   // marks would not.
   function endTermNeeds(subject, targets = [40, 60, 75, 90]) {
     const score = subject?.kinds ? subject : scoreSubject(subject);
-    const split = SPLITS[courseType(subject)];
+    // The course's own plan, when it names an end term; else CU's split.
+    const split = score.plan?.externalMax > 0 ? { internal: score.plan.internalMax, external: score.plan.externalMax } : SPLITS[courseType(subject)];
     if (!split || score.percent == null) return null;
     const internal = (score.percent / 100) * split.internal;
     return {
       type: courseType(subject),
+      scheme: score.plan?.externalMax > 0 ? "plan" : "cu",
       internalMax: split.internal,
       external: split.external,
       internal,
@@ -457,6 +538,7 @@
   api.readRow = readRow;
   api.kindOf = kindOf;
   api.scoreSubject = scoreSubject;
+  api.planScheme = planScheme;
   api.summarize = summarize;
   api.splitTitle = splitTitle;
   api.parseSessions = parseSessions;

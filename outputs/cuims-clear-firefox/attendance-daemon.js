@@ -932,7 +932,8 @@
         category: shortText(plan.category, 40),
         assessment: shortText(plan.assessment, 40),
         delivery: shortText(plan.delivery, 40),
-        exams: (Array.isArray(plan.exams) ? plan.exams : []).slice(0, 40).map((exam) => ({ name: shortText(exam?.name, 50), max: number(exam?.max), weighted: number(exam?.weighted) })),
+        exams: (Array.isArray(plan.exams) ? plan.exams : []).slice(0, 40).map((exam) => ({ name: shortText(exam?.name, 80), max: number(exam?.max), weighted: number(exam?.weighted) })),
+        reader: number(plan.reader),
       };
       courses[key] = { code: shortText(code, 16).toUpperCase(), ...(courses[key] || {}), plan: kept, planAt: now() };
       const next = { savedAt: Number(saved?.savedAt || 0) || now(), courses };

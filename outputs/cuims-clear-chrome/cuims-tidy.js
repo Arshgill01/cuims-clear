@@ -829,6 +829,8 @@
   // marks-model.js, shared with the popup's Marks tab.
   const marks = globalThis.CuimsMarks;
   let includeSkills = true;
+  // Each course's lecture plan (read on My Courses), for its own weights.
+  let coursePlans = null;
   const fmt = (value) => marks.formatPercent(value);
   const round2 = (value) => marks.round2(value);
 
@@ -921,7 +923,7 @@
     fill.style.width = `${Math.max(0, Math.min(100, summary.average ?? 0)).toFixed(1)}%`;
     meter.append(fill);
     total.append(big, meter);
-    total.append(el("p", "cc-mk-sub", summary.counted ? `${summary.counted} ${summary.counted === 1 ? "subject" : "subjects"}, each counted equally, weighted like CU's internal marks` : "No subject has marks to average yet"));
+    total.append(el("p", "cc-mk-sub", summary.counted ? `${summary.counted} ${summary.counted === 1 ? "subject" : "subjects"}, each counted equally, weighted ${summary.subjects.some((subject) => subject.counts && subject.scheme === "plan") ? "by their lecture plans where read, else like CU's internal marks" : "like CU's internal marks"}` : "No subject has marks to average yet"));
     if (summary.raw.max > 0) {
       const alt = el("p", "cc-mk-alt");
       alt.append(el("span", "", "All marks added up"), el("b", "", `${fmt(summary.raw.percent)}%`), el("span", "", `${round2(summary.raw.got)} of ${round2(summary.raw.max)}`));
@@ -1006,7 +1008,7 @@
       mutedCode(header);
       subjects.push(readSubject(header));
     }
-    const summary = marks.summarize(subjects, { includeSkills });
+    const summary = marks.summarize(subjects, { includeSkills, plans: coursePlans });
     summary.subjects.forEach((subject, index) => {
       const header = subjects[index].header;
       let chip = header.querySelector(".cc-score");
@@ -1022,7 +1024,7 @@
       }
       if (chip.textContent !== text) chip.textContent = text;
       chip.dataset.band = subject.counts ? marks.band(subject.percent) : "";
-      chip.title = `${round2(subject.points)} of ${round2(subject.outOf)} weighted like CU's internal marks; ${round2(subject.raw.got)} of ${round2(subject.raw.max)} as listed${subject.absent ? `, ${subject.absent} absent (counted as 0)` : ""}`;
+      chip.title = `${round2(subject.points)} of ${round2(subject.outOf)} weighted ${subject.scheme === "plan" ? "by its lecture plan" : "like CU's internal marks"}; ${round2(subject.raw.got)} of ${round2(subject.raw.max)} as listed${subject.absent ? `, ${subject.absent} absent (counted as 0)` : ""}`;
       header.classList.add("cc-marks-head");
     });
     let shown = accordion?.previousElementSibling?.classList.contains("cc-mk") ? accordion.previousElementSibling : document.querySelector(".cc-mk");
@@ -1031,7 +1033,7 @@
       shown?.remove();
       return;
     }
-    const signature = JSON.stringify([includeSkills, subjects.map((subject) => [subject.title, subject.code, subject.grade, subject.items.map((item) => [item.name, item.max, item.got, item.absent])])]);
+    const signature = JSON.stringify([includeSkills, summary.subjects.map((subject) => subject.scheme), subjects.map((subject) => [subject.title, subject.code, subject.grade, subject.items.map((item) => [item.name, item.max, item.got, item.absent])])]);
     if (shown?.dataset.signature === signature && shown.nextElementSibling === accordion) return;
     const fresh = marksSummary(summary);
     fresh.dataset.signature = signature;
@@ -1120,8 +1122,9 @@
     calendarContext.exams = Array.isArray(exams) ? exams : [];
   }
 
-  chrome.storage.local.get({ [KEY]: true, attendanceGoal: "standard", academicCalendar: "auto", uid: "", attendanceSnapshot: null, marksIncludeSkills: true }, (stored) => {
+  chrome.storage.local.get({ [KEY]: true, attendanceGoal: "standard", academicCalendar: "auto", uid: "", attendanceSnapshot: null, marksIncludeSkills: true, attendanceCourseInfo: null }, (stored) => {
     includeSkills = stored.marksIncludeSkills !== false;
+    coursePlans = stored.attendanceCourseInfo?.courses || null;
     subjectMin = (api.GOALS[stored.attendanceGoal] || api.GOALS.standard).subject;
     readCalendar(stored);
     setEnabled(stored[KEY]);
@@ -1138,7 +1141,8 @@
       });
     }
     if (changes.marksIncludeSkills) includeSkills = changes.marksIncludeSkills.newValue !== false;
+    if (changes.attendanceCourseInfo) coursePlans = changes.attendanceCourseInfo.newValue?.courses || null;
     if (changes[KEY]) setEnabled(changes[KEY].newValue);
-    else if (changes.attendanceGoal || changes.marksIncludeSkills) run();
+    else if (changes.attendanceGoal || changes.marksIncludeSkills || changes.attendanceCourseInfo) run();
   });
 })();

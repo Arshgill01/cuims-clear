@@ -151,7 +151,7 @@ test("every course in the real Marks View fixtures gets its type, and each says 
   const current = M.parseMarksPage(fixture("marks-current.html")).subjects;
   const soft = current.find((subject) => subject.code === "24TDP-311");
   assert.equal(M.endTermNeeds(soft), null, "skills have no theory split");
-  assert.match(M.schemeNote(soft), /^Aptitude \/ Soft Skills: .* Not in CU's scheme, so counted at its maximum: Write X \(Soft Skills\), Presentation \(Soft Skills\)\.$/);
+  assert.match(M.schemeNote(soft), /^Aptitude \/ Soft Skills: .* Not in CU's scheme, so counted at its maximum: Write X \(Soft Skills\), Presentation \(Soft Skills\)\. Read the lecture plans on CUIMS's My Courses page for this course's own weights\.$/);
   assert.match(M.schemeNote(current.find((subject) => subject.code === "24CSP-304")), /^Practical: experiments share 40/);
   assert.match(M.schemeNote(current.find((subject) => subject.code === "24CSH-316")), /no end-term figure/);
   const html = A.renderMarks({ current: "26271", sessions: { 26271: { label: "CurrentSession-26271", savedAt: 1, subjects: current } } }, {});

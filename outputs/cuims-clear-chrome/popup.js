@@ -695,6 +695,7 @@ function paintMarks() {
     nextRefreshAt: attendance.nextRefreshAt,
     session: marksUi.session,
     includeSkills: marks.includeSkills,
+    plans: courseInfo?.courses || null,
     result: grades.saved,
     resultWaiting: gradesWaiting(),
     waiting: marksWaiting(),
@@ -1204,7 +1205,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   // its own writes are already on screen.
   if (changes.attendanceCourseInfo) {
     courseInfo = changes.attendanceCourseInfo.newValue || null;
-    if (currentView === "marks" && marksUi.part === "gpa") paintMarks();
+    if (currentView === "marks") paintMarks();
   }
   if (changes.gpaCalc && !changes.gpaCalc.newValue) {
     gpaCalc = { rows: [], past: [], target: "", edited: false };

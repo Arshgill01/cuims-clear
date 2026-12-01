@@ -58,6 +58,9 @@
   }
 
   const planOf = (code) => saved?.courses?.[key(code)]?.plan || null;
+  // Read by this version of the reader: an older one misread some plans'
+  // assessment tables, so those are offered again (their credits stand).
+  const current = (code) => Number(planOf(code)?.reader || 0) >= (Plan.READER || 0);
 
   function send(message) {
     try {
@@ -101,7 +104,7 @@
 
   async function readPlans() {
     if (state.running) return;
-    const todo = rows().filter((row) => row.target && !planOf(row.code));
+    const todo = rows().filter((row) => row.target && !current(row.code));
     if (!todo.length) return;
     Object.assign(state, { running: true, done: 0, total: todo.length, message: "", tone: "" });
     render();
@@ -166,7 +169,7 @@
     const list = rows();
     markRows(list);
     const withPlan = list.filter((row) => row.target);
-    const read = withPlan.filter((row) => planOf(row.code)).length;
+    const read = withPlan.filter((row) => current(row.code)).length;
     const missing = withPlan.length - read;
 
     const card = el("section", "cc-dl cc-mc");

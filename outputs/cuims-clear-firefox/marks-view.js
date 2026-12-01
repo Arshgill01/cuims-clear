@@ -42,7 +42,7 @@
         <div class="fc-hero-figure">
           <p class="fc-eyebrow">Average so far</p>
           <p class="fc-big">${esc(M.formatPercent(average))}${average == null ? "" : '<span class="fc-unit">%</span>'}</p>
-          <p class="fc-range">${counted ? `${esc(plural(counted, "subject"))}, weighted like CU` : "Nothing to average yet"}</p>
+          <p class="fc-range">${counted ? `${esc(plural(counted, "subject"))}, ${esc(weighedBy(summary))}` : "Nothing to average yet"}</p>
         </div>
         ${raw.max > 0 ? `<div class="fc-verdict mk-raw">
           <span class="mk-raw-label">Raw total</span>
@@ -62,6 +62,14 @@
       </span>
       <input type="checkbox" role="switch" data-marks-skills${includeSkills ? " checked" : ""} />
     </label>`;
+  }
+
+  // "weighted like CU", or by the courses' own lecture plans.
+  function weighedBy(summary) {
+    const counted = summary.subjects.filter((subject) => subject.counts);
+    const planned = counted.filter((subject) => subject.scheme === "plan").length;
+    if (!planned) return "weighted like CU";
+    return planned === counted.length ? "weighted by their lecture plans" : `${planned} weighted by their lecture plans, the rest like CU`;
   }
 
   function kindRows(subject) {
@@ -135,7 +143,7 @@
       </div>
       ${api.gpaTeaser(state.result)}`;
     }
-    const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false });
+    const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false, plans: state.plans });
     return `${toolbar(entry, state, now)}
       ${sessionSwitch(entries, entry.value)}
       ${summary.subjects.length ? hero(summary, entry) : ""}
