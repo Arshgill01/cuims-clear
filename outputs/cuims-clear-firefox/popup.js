@@ -9,9 +9,12 @@ const SWITCH_DEFAULTS = {
   lmsClear: true,
   themeCuims: true,
   cuimsTidy: true,
+  badgeUnderGoal: true,
 };
 
 const ATTENDANCE_KEYS = [
+  "gpaCalc",
+  "attendanceCourseInfo",
   "attendanceSnapshot",
   "attendanceTimetable",
   "attendanceStatus",
@@ -28,7 +31,13 @@ const ATTENDANCE_KEYS = [
   "attendancePlan",
   "attendanceHistory",
   "attendanceDateSheet",
+  "attendanceExamMarks",
+  "marksWantedAt",
+  "attendanceResult",
+  "resultWantedAt",
+  "lmsDeadlines",
   "attendanceOwner",
+  "seenBaseline",
 ];
 // Opening Attendance or Forecast reads CUIMS by itself, once per popup, when
 // the last read is this old. A read is the cookie-less report calls, which
@@ -69,6 +78,7 @@ const tabs = {
   attendance: document.querySelector("#tab-attendance"),
   forecast: document.querySelector("#tab-forecast"),
   marks: document.querySelector("#tab-marks"),
+  due: document.querySelector("#tab-due"),
   login: document.querySelector("#tab-login"),
   theme: document.querySelector("#tab-theme"),
   settings: document.querySelector("#tab-settings"),
@@ -78,14 +88,13 @@ const views = {
   attendance: document.querySelector("#view-attendance"),
   forecast: document.querySelector("#view-forecast"),
   marks: document.querySelector("#view-marks"),
+  due: document.querySelector("#view-due"),
   login: document.querySelector("#view-login"),
   theme: document.querySelector("#view-theme"),
   settings: document.querySelector("#view-settings"),
   club: document.querySelector("#view-club"),
 };
 
-const themeGroups = document.querySelector("#theme-groups");
-let currentTheme = CuimsThemes.mirrored();
 
 const accessBanner = document.querySelector("#access-banner");
 const rateNudge = document.querySelector("#rate-nudge");
@@ -107,8 +116,22 @@ let forecastUi = { day: "", expanded: "", calendar: { open: false, month: "", fo
 // Marks View as the background keeps it (attendanceExamMarks), when the
 // student last asked for it, and the Aptitude & Soft Skills switch.
 let marks = { saved: null, wantedAt: 0, includeSkills: true };
-let marksUi = { session: "" };
+// The Result page as the background keeps it (attendanceResult), and when
+// the Marks tab last asked for it.
+let grades = { saved: null, wantedAt: 0 };
+// Internals or the GPA calculator, remembered (marksPart); what the
+// calculator holds as typed (gpaCalc, gpa-view.js).
+let marksUi = { session: "", part: "internals" };
+let gpaCalc = { rows: [], past: [], target: "", edited: false };
+// My Courses as its page handed it over, with each lecture plan read there
+// (attendanceCourseInfo, my-courses.js).
+let courseInfo = null;
 let autoMarksRead = false;
+// The leave applications the background keeps (attendanceLeaves), and the
+// "Since you last looked" baselines: the one this popup compares against
+// (found on opening, or the last Got it) and the one saved for next time.
+let leavesSaved = null;
+let seen = { shown: null, stored: null, suspects: [], codes: {} };
 // "", "ask" or "confirm", decided once per popup open (rate-nudge.js).
 let rateShow = "";
 
@@ -203,6 +226,13 @@ clearLogin.addEventListener("click", () => {
   resetClearButton();
   chrome.storage.local.remove(["uid", "password", ...ATTENDANCE_KEYS], () => {
     attendance = { snapshot: null, status: null, error: "", code: "", history: null };
+    leavesSaved = null;
+    marks = { ...marks, saved: null, wantedAt: 0 };
+    grades = { saved: null, wantedAt: 0 };
+    gpaCalc = { rows: [], past: [], target: "", edited: false };
+    courseInfo = null;
+    deadlines = null;
+    seen = { shown: null, stored: null, suspects: [], codes: {} };
     prefs.plan = [];
     savedLogin = { uid: "", password: "" };
     uid.value = "";
@@ -363,9 +393,34 @@ bindOpenLink(document.querySelector(".lms-open-link"), "cuims-clear:launch-lms",
 // or attendance.
 const copyDiagnostics = document.querySelector("#copy-diagnostics");
 let diagTimer;
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = document.createElement("textarea");
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch {}
+    area.remove();
+    return copied;
+  }
+}
+
+// Pages CUIMS served in a shape the parsers did not know: ids only.
+function shapeReport(shapes) {
+  const time = (value) => (Number(value) > 0 ? new Date(Number(value)).toISOString() : "");
+  return Object.fromEntries(Object.entries(shapes && typeof shapes === "object" ? shapes : {}).map(([kind, entry]) => [kind, { okAt: time(entry?.okAt), badAt: time(entry?.badAt), ...(entry?.fingerprint ? { fingerprint: entry.fingerprint } : {}) }]));
+}
+
 copyDiagnostics?.addEventListener("click", () => {
   const clocks = ["pagesPausedUntil", "pagesPausedAt", "tabLimitedAt", "tabMenuOkAt", "tabPageAt", "attendancePageAt", "sessionCheckedAt", "attendanceBackoffUntil", "attendanceLastAttemptAt", "bgSignInOkAt"];
-  chrome.storage.local.get({ cuimsJournal: [], pagesPauseStreak: 0, sessionAlive: false, attendanceFailStreak: 0, attendanceStatus: null, ...Object.fromEntries(clocks.map((key) => [key, 0])) }, async (stored) => {
+  chrome.storage.local.get({ cuimsJournal: [], cuimsPageShapes: {}, pagesPauseStreak: 0, sessionAlive: false, attendanceFailStreak: 0, attendanceStatus: null, ...Object.fromEntries(clocks.map((key) => [key, 0])) }, async (stored) => {
     const time = (value) => (Number(value) > 0 ? new Date(Number(value)).toISOString() : "");
     const report = {
       version: chrome.runtime.getManifest().version,
@@ -378,23 +433,10 @@ copyDiagnostics?.addEventListener("click", () => {
         failStreak: stored.attendanceFailStreak,
         status: stored.attendanceStatus?.code || "",
       },
+      pages: shapeReport(stored.cuimsPageShapes),
       log: (Array.isArray(stored.cuimsJournal) ? stored.cuimsJournal : []).map((entry) => ({ ...entry, at: time(entry.at) })),
     };
-    const text = JSON.stringify(report, null, 1);
-    let copied = false;
-    try {
-      await navigator.clipboard.writeText(text);
-      copied = true;
-    } catch {
-      const area = document.createElement("textarea");
-      area.value = text;
-      document.body.append(area);
-      area.select();
-      try {
-        copied = document.execCommand("copy");
-      } catch {}
-      area.remove();
-    }
+    const copied = await copyText(JSON.stringify(report, null, 1));
     copyDiagnostics.textContent = copied ? "Copied" : "Could not copy";
     window.clearTimeout(diagTimer);
     diagTimer = window.setTimeout(() => (copyDiagnostics.textContent = "Copy"), 2500);
@@ -408,7 +450,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["marksPart", "gpaAdd", "gpaPastAdd", "gpaReset", "insightsCopy", "resultRefresh", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -492,6 +534,11 @@ function repaint(view, html) {
   const key = focusKey(active, view) || (active === view || active === document.body ? carriedFocus : "");
   const open = [...(view.querySelectorAll?.("details[data-keep][open]") || [])].map((node) => node.dataset.keep);
   const anchor = scrollAnchor(view);
+  // A field being typed in keeps its caret, not only its focus.
+  let caret = null;
+  try {
+    if (key && active?.matches?.("input[type=text]")) caret = [active.selectionStart, active.selectionEnd];
+  } catch {}
   view.innerHTML = html;
   painted.set(view, html);
   for (const name of open) view.querySelector(`details[data-keep="${name}"]`)?.setAttribute("open", "");
@@ -501,7 +548,14 @@ function repaint(view, html) {
   if (target?.disabled) {
     carriedFocus = key;
     view.focus({ preventScroll: true });
-  } else target?.focus({ preventScroll: true });
+  } else {
+    target?.focus({ preventScroll: true });
+    if (caret && target?.setSelectionRange) {
+      try {
+        target.setSelectionRange(...caret);
+      } catch {}
+    }
+  }
 }
 
 // Settings → Academic calendar: "auto" picks UIC's for a BCA/MCA UID.
@@ -517,6 +571,35 @@ calendarSelect?.addEventListener("change", () => {
   paintForecast();
 });
 
+// ---- since you last looked, and absences worth checking ----
+
+// The saved baseline moves to the latest reads once they are on screen, so
+// the next popup shows only what came after; this popup keeps comparing with
+// the one it opened with until Got it.
+function insightCards() {
+  const I = globalThis.CuimsInsights;
+  if (!I?.renderChanges || !attendance.snapshot?.subjects?.length) return { lead: "", checks: "" };
+  const latest = I.capture({ snapshot: attendance.snapshot, leaves: leavesSaved, marks: marks.saved, owner: savedLogin.uid });
+  seen.shown ||= seen.stored || latest;
+  if (!I.sameView(seen.stored, latest)) {
+    seen.stored = latest;
+    chrome.storage.local.set({ seenBaseline: latest });
+  }
+  const titles = {};
+  const codes = {};
+  for (const subject of attendance.snapshot.subjects) {
+    const key = CuimsAttendance.normCode(subject.code);
+    titles[key] = subject.title;
+    codes[key] = subject.code;
+  }
+  seen.codes = codes;
+  seen.suspects = I.suspects({ history: attendance.history?.subjects || {}, leaves: leavesSaved, calendar: calendarId(), exams: attendance.snapshot.exams || [], titles });
+  return {
+    lead: I.renderChanges(I.changes(seen.shown, latest, { titles }), { since: seen.shown.at, leaves: leavesSaved }),
+    checks: I.renderSuspects(seen.suspects),
+  };
+}
+
 function paintAttendance() {
   const status = attendance.status || {};
   const working = readWorking();
@@ -524,6 +607,7 @@ function paintAttendance() {
     ? CuimsAttendance.buildAnalytics(attendance.snapshot, new Date(), { goal: prefs.goal, calendar: calendarId() })
     : null;
   repaint(views.attendance, CuimsAttendance.renderAttendance(analytics, {
+    ...(analytics ? insightCards() : {}),
     working,
     nextRefreshAt: attendance.nextRefreshAt,
     phase: status.phase,
@@ -571,15 +655,59 @@ function marksWaiting() {
   return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0) && Date.now() - wanted < 10 * 60 * 1000;
 }
 
+function gradesWaiting() {
+  const saved = grades.saved || {};
+  const wanted = Number(grades.wantedAt || 0);
+  return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0) && Date.now() - wanted < 10 * 60 * 1000;
+}
+
+// This session's subjects for the calculator: Marks View's current
+// session, else the attendance report.
+function gpaSubjects() {
+  const current = marks.saved?.sessions?.[marks.saved?.current]?.subjects || [];
+  const registered = Object.values(courseInfo?.courses || {})
+    .filter((course) => course.title)
+    .sort((a, b) => Number(a.order ?? 99) - Number(b.order ?? 99))
+    .map((course) => ({ code: course.code, title: course.title }));
+  return [registered, current, attendance.snapshot?.subjects || []];
+}
+
+// Course code -> credits, from the lecture plans read on My Courses.
+function gpaCredits() {
+  const out = {};
+  for (const [code, course] of Object.entries(courseInfo?.courses || {})) if (course.plan?.credit != null) out[code] = course.plan.credit;
+  return out;
+}
+
+function gpaHtml() {
+  const status = attendance.status || {};
+  return CuimsAttendance.marksPartSwitch("gpa") + CuimsAttendance.renderGpa(gpaCalc, grades.saved, gpaSubjects(), {
+    working: readWorking(),
+    resultWaiting: gradesWaiting(),
+    hasLogin: hasLogin(),
+    now: new Date(),
+    phase: status.phase,
+    credits: gpaCredits(),
+  });
+}
+
 function paintMarks() {
   const status = attendance.status || {};
   const working = readWorking();
-  repaint(views.marks, CuimsAttendance.renderMarks(marks.saved, {
+  if (marksUi.part === "gpa") {
+    repaint(views.marks, gpaHtml());
+    scheduleRefreshReady();
+    return working;
+  }
+  repaint(views.marks, CuimsAttendance.marksPartSwitch("internals") + CuimsAttendance.renderMarks(marks.saved, {
     working,
     phase: status.phase,
     nextRefreshAt: attendance.nextRefreshAt,
     session: marksUi.session,
     includeSkills: marks.includeSkills,
+    plans: courseInfo?.courses || null,
+    result: grades.saved,
+    resultWaiting: gradesWaiting(),
     waiting: marksWaiting(),
     error: working ? "" : attendance.error || status.error || "",
     code: working ? "" : attendance.code || status.code || "",
@@ -595,12 +723,14 @@ function paintData() {
   return readWorking();
 }
 
-// A refresh that also reads Marks View: the ask goes first, so the read
-// that follows sees it.
-function fetchMarks() {
+// A refresh that also reads Marks View (and Result, the first time or when
+// asked): the ask goes first, so the read that follows sees it.
+function fetchMarks({ result = !grades.saved?.savedAt && !grades.saved?.triedAt, marksToo = true } = {}) {
   if (Date.now() < Number(attendance.nextRefreshAt || 0)) return;
-  marks.wantedAt = Date.now();
-  chrome.storage.local.set({ marksWantedAt: marks.wantedAt }, fetchAttendance);
+  const ask = {};
+  if (marksToo) ask.marksWantedAt = marks.wantedAt = Date.now();
+  if (result) ask.resultWantedAt = grades.wantedAt = Date.now();
+  chrome.storage.local.set(ask, fetchAttendance);
 }
 
 function fetchAttendance() {
@@ -625,6 +755,40 @@ function fetchAttendance() {
   });
 }
 
+// ---- LMS deadlines (deadlines-model.js, deadlines-bg.js) ----
+
+// Opening Due reads the LMS when the last read is this old.
+const DEADLINES_STALE_MS = 30 * 60 * 1000;
+let deadlines = null;
+let autoDeadlines = false;
+
+function paintDue() {
+  if (globalThis.CuimsDeadlines?.render && views.due) repaint(views.due, CuimsDeadlines.render(deadlines, { now: new Date() }));
+}
+
+function fetchDeadlines() {
+  if (deadlines?.working) return;
+  deadlines = { ...(deadlines || {}), working: true };
+  paintDue();
+  askBackground({ type: "cuims-clear:deadlines-refresh" }, (answer) => {
+    deadlines = answer && typeof answer === "object" ? { ...answer, working: false } : { ...(deadlines || {}), working: false, state: "error", error: "the extension background did not answer" };
+    paintDue();
+  });
+}
+
+views.due?.addEventListener("click", (event) => {
+  if (event.target.closest("[data-deadlines-refresh]")) {
+    fetchDeadlines();
+    return;
+  }
+  if (event.target.closest("[data-deadlines-ics]")) {
+    const file = globalThis.CuimsCalendarExport?.deadlinesIcs(deadlines?.events || []);
+    if (!file) return;
+    CuimsCalendarExport.download(file.text, "lms-deadlines.ics");
+    showStatus(`${file.count} ${file.count === 1 ? "deadline" : "deadlines"} saved as a calendar file`);
+  }
+});
+
 // ---- views ----
 
 function showView(name, { remember = true } = {}) {
@@ -647,6 +811,15 @@ function showView(name, { remember = true } = {}) {
     clubDot.hidden = true;
   } else club.hide();
   if (name === "theme") renderThemes();
+  if (name === "due") {
+    paintDue();
+    if (!autoDeadlines && !deadlines?.working && Date.now() - Number(deadlines?.savedAt || 0) > DEADLINES_STALE_MS && Date.now() - Number(deadlines?.triedAt || 0) > 2 * 60 * 1000) {
+      autoDeadlines = true;
+      fetchDeadlines();
+    }
+    repaintTimer = window.setInterval(paintDue, 30_000);
+    return;
+  }
   if (!DATA_VIEWS.has(name)) return;
   if (name === "marks") {
     const working = paintData();
@@ -706,9 +879,20 @@ function setGoal(goal) {
   chrome.storage.local.set({ attendanceGoal: prefs.goal });
 }
 
-views.attendance.addEventListener("click", (event) => {
+views.attendance.addEventListener("click", async (event) => {
   if (event.target.closest("#fetch-attendance")) {
     fetchAttendance();
+    return;
+  }
+  if (event.target.closest("[data-insights-done]")) {
+    seen.shown = seen.stored;
+    paintAttendance();
+    views.attendance.focus({ preventScroll: true });
+    return;
+  }
+  if (event.target.closest("[data-insights-copy]")) {
+    const copied = await copyText(CuimsInsights.suspectText(seen.suspects, { codes: seen.codes }));
+    showStatus(copied ? "List copied" : "Could not copy");
     return;
   }
   const goal = event.target.closest("[data-goal]");
@@ -736,9 +920,97 @@ function shiftDay(key, days) {
   return number == null ? "" : CuimsAttendance.dayKeyOf(number + days);
 }
 
+// The calculator's rows as shown become the typed ones on the first edit.
+function editGpa(change) {
+  if (!gpaCalc.edited) gpaCalc = { ...gpaCalc, rows: CuimsAttendance.gpaRows(gpaCalc, grades.saved, gpaSubjects(), gpaCredits()).map(({ fromPlan, ...row }) => ({ ...row })), edited: true };
+  change(gpaCalc);
+  chrome.storage.local.set({ gpaCalc });
+}
+
+// Typing changes only the figures, so the caret stays put; anything that
+// changes the markup's shape redraws it.
+function gpaTyped() {
+  const html = gpaHtml();
+  if (CuimsAttendance.patchGpa(views.marks, html)) painted.set(views.marks, html);
+  else repaint(views.marks, html);
+}
+
+function gpaField(event) {
+  const node = event.target;
+  const field = node.dataset?.gpaField;
+  if (!field) return false;
+  const value = String(node.value || "").slice(0, 80);
+  if (node.dataset.gpaRow != null) {
+    const index = Number(node.dataset.gpaRow);
+    editGpa((calc) => {
+      if (calc.rows[index]) calc.rows[index][field] = value;
+    });
+  } else if (node.dataset.gpaPast != null) {
+    const index = Number(node.dataset.gpaPast);
+    editGpa((calc) => {
+      calc.past = calc.past?.length ? calc.past : [{ sgpa: "", credits: "" }];
+      if (calc.past[index]) calc.past[index][field] = value;
+    });
+  } else if (field === "target") {
+    gpaCalc = { ...gpaCalc, target: value };
+    chrome.storage.local.set({ gpaCalc });
+  }
+  gpaTyped();
+  return true;
+}
+
+views.marks.addEventListener("input", gpaField);
+
 views.marks.addEventListener("click", (event) => {
+  const part = event.target.closest("[data-marks-part]");
+  if (part) {
+    marksUi.part = part.dataset.marksPart === "gpa" ? "gpa" : "internals";
+    chrome.storage.local.set({ marksPart: marksUi.part });
+    paintMarks();
+    viewport?.scrollTo?.({ top: 0 });
+    views.marks.querySelector(`[data-marks-part="${marksUi.part}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  if (event.target.closest("[data-gpa-add]")) {
+    editGpa((calc) => calc.rows.length < 16 && calc.rows.push({ title: "", code: "", credits: "", grade: "" }));
+    paintMarks();
+    views.marks.querySelector(`#gpa-r${gpaCalc.rows.length - 1}-title`)?.focus({ preventScroll: true });
+    return;
+  }
+  const remove = event.target.closest("[data-gpa-remove]");
+  if (remove) {
+    editGpa((calc) => calc.rows.splice(Number(remove.dataset.gpaRemove), 1));
+    paintMarks();
+    return;
+  }
+  if (event.target.closest("[data-gpa-past-add]")) {
+    editGpa((calc) => {
+      calc.past = calc.past?.length ? calc.past : [{ sgpa: "", credits: "" }];
+      calc.past.push({ sgpa: "", credits: "" });
+    });
+    paintMarks();
+    views.marks.querySelector(`#gpa-p${gpaCalc.past.length - 1}-sgpa`)?.focus({ preventScroll: true });
+    return;
+  }
+  const pastRemove = event.target.closest("[data-gpa-past-remove]");
+  if (pastRemove) {
+    editGpa((calc) => calc.past?.splice(Number(pastRemove.dataset.gpaPastRemove), 1));
+    paintMarks();
+    return;
+  }
+  if (event.target.closest("[data-gpa-reset]")) {
+    gpaCalc = { ...gpaCalc, rows: [], edited: false };
+    chrome.storage.local.set({ gpaCalc });
+    paintMarks();
+    views.marks.querySelector("#gpa-r0-credits")?.focus({ preventScroll: true });
+    return;
+  }
   if (event.target.closest("[data-marks-refresh]")) {
     fetchMarks();
+    return;
+  }
+  if (event.target.closest("[data-result-refresh]")) {
+    fetchMarks({ result: true, marksToo: false });
     return;
   }
   const session = event.target.closest("[data-marks-session]");
@@ -749,6 +1021,7 @@ views.marks.addEventListener("click", (event) => {
 });
 
 views.marks.addEventListener("change", (event) => {
+  if (event.target.matches("select[data-gpa-field]")) return void gpaField(event);
   if (!event.target.matches("[data-marks-skills]")) return;
   marks.includeSkills = event.target.checked;
   chrome.storage.local.set({ marksIncludeSkills: marks.includeSkills });
@@ -928,10 +1201,27 @@ chrome.storage.onChanged.addListener((changes, area) => {
     attendance.code = "";
   }
   if (changes.attendanceHistory) attendance.history = changes.attendanceHistory.newValue || null;
+  if (changes.attendanceLeaves) leavesSaved = changes.attendanceLeaves.newValue || null;
   if (changes.attendanceExamMarks) marks.saved = changes.attendanceExamMarks.newValue || null;
   if (changes.marksWantedAt) marks.wantedAt = Number(changes.marksWantedAt.newValue || 0);
+  if (changes.attendanceResult) grades.saved = changes.attendanceResult.newValue || null;
+  if (changes.lmsDeadlines) {
+    deadlines = changes.lmsDeadlines.newValue || null;
+    if (currentView === "due") paintDue();
+  }
+  if (changes.resultWantedAt) grades.wantedAt = Number(changes.resultWantedAt.newValue || 0);
   if (changes.marksIncludeSkills) marks.includeSkills = changes.marksIncludeSkills.newValue !== false;
-  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.marksIncludeSkills) paintData();
+  // Only a clear from elsewhere (a new UID, Delete) reaches the calculator;
+  // its own writes are already on screen.
+  if (changes.attendanceCourseInfo) {
+    courseInfo = changes.attendanceCourseInfo.newValue || null;
+    if (currentView === "marks") paintMarks();
+  }
+  if (changes.gpaCalc && !changes.gpaCalc.newValue) {
+    gpaCalc = { rows: [], past: [], target: "", edited: false };
+    if (currentView === "marks") paintMarks();
+  }
+  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.marksIncludeSkills) paintData();
   // A switch flipped elsewhere (the LMS page's own Original view button).
   let flipped = false;
   for (const key of Object.keys(SWITCH_DEFAULTS)) {
@@ -1064,146 +1354,7 @@ function updateRate() {
   if (top) liftRate();
 }
 
-// ---- updates ----
-
-// A newer version at the top; after an update, what changed. Chrome installs
-// it from here; Firefox installs add-ons only from a page the student clicks
-// on, so Update now opens CUIMS, where update-bar.js has the link.
-const updateBanner = document.querySelector("#update-banner");
-const updateNews = document.querySelector("#update-news");
-const updateNow = document.querySelector("#update-now");
-const updateCheckButton = document.querySelector("#update-check");
-const currentVersion = chrome.runtime.getManifest().version;
-const onFirefox = globalThis.location?.protocol === "moz-extension:";
-let updateInfo = null;
-let updateDone = null;
-
-function updateShowing() {
-  return Boolean(updateBanner && !updateBanner.hidden) || Boolean(updateNews && !updateNews.hidden);
-}
-
-function paintUpdate() {
-  const U = globalThis.CuimsUpdate;
-  if (!U) return;
-  const info = U.normalize(updateInfo);
-  const out = U.available(info, currentVersion);
-  if (updateBanner) {
-    updateBanner.hidden = !out;
-    document.querySelector("#update-title").textContent = `Version ${info.latest} is out.`;
-    document.querySelector("#update-note").textContent = onFirefox ? "Opens CUIMS, where Firefox asks twice: Allow, then Add." : info.ready ? "Downloaded. It takes a second." : "";
-  }
-  const news = out ? null : U.news(updateDone, currentVersion, Date.now());
-  if (updateNews) {
-    updateNews.hidden = !news;
-    if (news) {
-      document.querySelector("#update-news-title").textContent = `Updated to ${news.to}`;
-      document.querySelector("#update-news-list").innerHTML = news.notes.map((line) => `<li>${CuimsAttendance.escapeHtml(line)}</li>`).join("");
-      const toClub = document.querySelector("#update-news-club");
-      if (toClub) toClub.hidden = news.to !== "1.0.0";
-    }
-  }
-  document.querySelector("#update-version").textContent = `Version ${currentVersion}`;
-  const state = document.querySelector("#update-state");
-  if (state) {
-    const when = U.ago(info.checkedAt, Date.now());
-    state.textContent = out
-      ? `${info.latest} is out.`
-      : info.error
-        ? "Couldn't reach the store. Try again later."
-        : when
-          ? `Up to date. Checked ${when}.`
-          : "Not checked yet.";
-  }
-  paintRate();
-}
-
-function askUpdate(message, done) {
-  askBackground(message, (answer) => {
-    if (answer && !answer.error && "latest" in answer) updateInfo = answer;
-    paintUpdate();
-    done?.(answer);
-  });
-}
-
-updateNow?.addEventListener("click", async () => {
-  if (updateNow.disabled) return;
-  if (onFirefox) {
-    const U = globalThis.CuimsUpdate;
-    try {
-      // The bar shows on CUIMS even if × hid it today.
-      await chrome.storage.local.set({ updateSnoozeUntil: 0 });
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      await chrome.tabs.create({ url: U.UPDATE_PAGE, active: true, ...(tab?.index >= 0 ? { index: tab.index + 1 } : {}) });
-      window.close();
-    } catch {
-      showStatus("Could not open CUIMS. Try again.");
-    }
-    return;
-  }
-  updateNow.disabled = true;
-  updateNow.textContent = "Updating…";
-  askBackground({ type: "cuims-clear:update-apply" }, (answer) => {
-    // On "restarting" the extension reloads and this popup closes.
-    if (answer?.status === "restarting") {
-      updateNow.textContent = "Restarting…";
-      return;
-    }
-    updateNow.disabled = false;
-    updateNow.textContent = "Update now";
-    const status = answer?.status;
-    showStatus(
-      status === "no_update" ? "Chrome hasn't got it yet. It updates by itself soon."
-      : status === "downloading" ? "Still downloading. Try again in a minute."
-      : status === "throttled" ? "Chrome asked to wait. Try again in a few minutes."
-      : "Couldn't update. Try again in a minute.",
-    );
-    chrome.storage.local.get({ updateInfo: null }, (stored) => {
-      updateInfo = stored.updateInfo;
-      paintUpdate();
-    });
-  });
-});
-
-updateCheckButton?.addEventListener("click", () => {
-  if (updateCheckButton.disabled) return;
-  updateCheckButton.disabled = true;
-  updateCheckButton.textContent = "Checking…";
-  askUpdate({ type: "cuims-clear:update-status", check: true, manual: true }, (answer) => {
-    updateCheckButton.disabled = false;
-    updateCheckButton.textContent = "Check now";
-    if (!answer || answer.error) showStatus("Couldn't reach the store.");
-    else if (answer.available) showStatus(`Version ${answer.latest} is out.`);
-    else showStatus("You're on the latest version.");
-  });
-});
-
-// Going to the 1.0 page is as good as Got it.
-document.querySelector("#update-news-club")?.addEventListener("click", () => {
-  updateDone = { ...(updateDone || {}), seen: true };
-  chrome.storage.local.set({ updateDone });
-  paintUpdate();
-});
-
-document.querySelector("#update-news-done")?.addEventListener("click", () => {
-  updateDone = { ...(updateDone || {}), seen: true };
-  chrome.storage.local.set({ updateDone });
-  paintUpdate();
-});
-
-chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local" || !(changes.updateInfo || changes.updateDone)) return;
-  if (changes.updateInfo) updateInfo = changes.updateInfo.newValue || null;
-  if (changes.updateDone) updateDone = changes.updateDone.newValue || null;
-  paintUpdate();
-});
-
-function setupUpdate(stored) {
-  updateInfo = stored.updateInfo;
-  updateDone = stored.updateDone;
-  paintUpdate();
-  // At most every six hours on its own (update-check.js).
-  askUpdate({ type: "cuims-clear:update-status", check: true });
-}
+// ---- updates: popup-updates.js ----
 
 // ---- 1.0 ----
 
@@ -1211,118 +1362,7 @@ const clubDot = document.querySelector("#club-dot");
 // The 1.0 page (celebrate.js); a page without it still works.
 const club = (views.club && globalThis.CuimsClub?.mount(views.club, { announce: showStatus })) || { show() {}, hide() {}, play() {}, repaint() {} };
 
-// ---- themes ----
-
-const THEME_GROUPS = [
-  ["founders", "Founding 100"],
-  ["light", "Light"],
-  ["dark", "Dark"],
-];
-
-// Whether this browser had CUIMS Clear before 1.0 (celebrate-bg.js decides).
-let isFounder = false;
-
-// Each card previews its theme with that theme's own colours.
-function themeCard(entry) {
-  const t = CuimsThemes.tokens(entry.id);
-  const vars = {
-    "--p-canvas": t.canvas, "--p-surface": t.surface, "--p-ink": t.ink, "--p-line": t.line, "--p-accent": t.accent,
-    "--p-good": t.good, "--p-track": t.track, "--p-brand-bg": t.brandBg, "--p-brand-ink": t.brandInk,
-  };
-  const style = Object.entries(vars).map(([name, value]) => `${name}:${value}`).join(";");
-  const dots = [t.goodInk, t.warnInk, t.badInk].map((color) => `<span style="background:${color}"></span>`).join("");
-  const checked = entry.id === currentTheme;
-  const name = CuimsAttendance.escapeHtml(entry.name);
-  const locked = entry.founders && !isFounder;
-  const title = locked ? "For everyone who had CUIMS Clear before 1.0" : name;
-  return `<li role="none"><button type="button" class="theme-card${locked ? " is-locked" : ""}" role="radio" data-theme-id="${entry.id}" aria-checked="${checked}"${locked ? ' aria-disabled="true"' : ""} tabindex="${checked ? 0 : -1}" title="${title}" style="${style}">
-    <span class="theme-preview" aria-hidden="true">
-      <span class="theme-preview-top"><span class="theme-preview-mark">//</span><span class="theme-preview-accent"></span></span>
-      <span class="theme-preview-card"><span class="theme-preview-line"></span><span class="theme-preview-meter"><span></span></span><span class="theme-preview-dots">${dots}</span></span>
-      <span class="theme-check">✓</span>
-    </span>
-    <span class="theme-name">${name}</span>
-  </button></li>`;
-}
-
-function renderThemes() {
-  themeGroups.setAttribute("role", "radiogroup");
-  themeGroups.setAttribute("aria-label", "Theme");
-  // Founders see their theme first; everyone else, last.
-  const groups = isFounder ? THEME_GROUPS : [...THEME_GROUPS.slice(1), THEME_GROUPS[0]];
-  themeGroups.innerHTML = groups.map(([scheme, label]) => {
-    const entries = CuimsThemes.list.filter((entry) => (scheme === "founders" ? entry.founders : !entry.founders && entry.scheme === scheme));
-    const meta = scheme === "founders" ? (isFounder ? "yours" : "founders only") : entries.length;
-    return `<section class="theme-group${scheme === "founders" ? " is-founders" : ""}" role="none">
-      <div class="section-head"><h2 class="section-label">${label}</h2><span class="section-meta">${meta}</span></div>
-      <ul class="theme-grid" role="none">${entries.map(themeCard).join("")}</ul>
-    </section>`;
-  }).join("");
-  // An unknown stored id still leaves one card reachable by Tab.
-  const cards = themeCards();
-  if (cards.length && !cards.some((card) => card.tabIndex === 0)) cards[0].tabIndex = 0;
-}
-
-function themeCards() {
-  return [...themeGroups.querySelectorAll("[data-theme-id]")];
-}
-
-function useTheme(id) {
-  currentTheme = CuimsThemes.valid(id);
-  CuimsThemes.applyToPopup(document.documentElement, currentTheme);
-  club.repaint();
-  if (views.theme.hidden) return;
-  for (const card of themeCards()) {
-    const on = card.dataset.themeId === currentTheme;
-    card.setAttribute("aria-checked", String(on));
-    card.tabIndex = on ? 0 : -1;
-  }
-}
-
-themeGroups.addEventListener("click", (event) => {
-  const card = event.target.closest("[data-theme-id]");
-  if (!card) return;
-  if (card.getAttribute("aria-disabled") === "true") {
-    showStatus("Founding 100 is for students who had CUIMS Clear before 1.0.");
-    return;
-  }
-  useTheme(card.dataset.themeId);
-  CuimsThemes.save(currentTheme);
-});
-
-// The card in the next row up or down that sits closest to this one, so the
-// arrows follow the grid even where the Light and Dark groups meet.
-function cardInRow(cards, from, direction) {
-  const box = from.getBoundingClientRect();
-  const middle = box.left + box.width / 2;
-  const rows = cards
-    .map((card) => ({ card, box: card.getBoundingClientRect() }))
-    .filter(({ box: other }) => (direction > 0 ? other.top >= box.bottom - 1 : other.bottom <= box.top + 1));
-  if (!rows.length) return null;
-  const top = direction > 0 ? Math.min(...rows.map((row) => row.box.top)) : Math.max(...rows.map((row) => row.box.top));
-  return rows
-    .filter((row) => Math.abs(row.box.top - top) < 2)
-    .sort((a, b) => Math.abs(a.box.left + a.box.width / 2 - middle) - Math.abs(b.box.left + b.box.width / 2 - middle))[0].card;
-}
-
-// Arrow keys move through the cards like a radio group; selection follows.
-themeGroups.addEventListener("keydown", (event) => {
-  const cards = themeCards().filter((card) => card.getAttribute("aria-disabled") !== "true");
-  const index = cards.indexOf(document.activeElement);
-  if (index < 0) return;
-  let next = null;
-  if (event.key === "ArrowRight") next = cards[Math.min(cards.length - 1, index + 1)];
-  else if (event.key === "ArrowLeft") next = cards[Math.max(0, index - 1)];
-  else if (event.key === "ArrowDown" || event.key === "ArrowUp") next = cardInRow(cards, cards[index], event.key === "ArrowDown" ? 1 : -1);
-  else if (event.key === "Home") next = cards[0];
-  else if (event.key === "End") next = cards[cards.length - 1];
-  else return;
-  event.preventDefault();
-  if (!next || next === cards[index]) return;
-  next.focus();
-  next.scrollIntoView?.({ block: "nearest" });
-  next.click();
-});
+// ---- themes: popup-themes.js ----
 
 CuimsThemes.load().then(useTheme);
 CuimsThemes.onChange(useTheme);
@@ -1341,9 +1381,17 @@ chrome.storage.local.get(
     attendanceGoal: "standard",
     attendancePlan: null,
     attendanceHistory: null,
+    attendanceLeaves: null,
+    seenBaseline: null,
     attendanceExamMarks: null,
     marksWantedAt: 0,
+    attendanceResult: null,
+    resultWantedAt: 0,
+    lmsDeadlines: null,
     marksIncludeSkills: true,
+    marksPart: "internals",
+    gpaCalc: null,
+    attendanceCourseInfo: null,
     forecastEnd: "",
     academicCalendar: "auto",
     rateNudge: null,
@@ -1364,7 +1412,17 @@ chrome.storage.local.get(
     attendance.snapshot = stored.attendanceSnapshot;
     attendance.status = stored.attendanceStatus;
     attendance.history = stored.attendanceHistory;
+    leavesSaved = stored.attendanceLeaves;
+    seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
+    grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
+    marksUi.part = stored.marksPart === "gpa" ? "gpa" : "internals";
+    courseInfo = stored.attendanceCourseInfo && typeof stored.attendanceCourseInfo === "object" ? stored.attendanceCourseInfo : null;
+    if (stored.gpaCalc && typeof stored.gpaCalc === "object") {
+      const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object").slice(0, 16) : []);
+      gpaCalc = { rows: list(stored.gpaCalc.rows), past: list(stored.gpaCalc.past), target: String(stored.gpaCalc.target ?? ""), edited: stored.gpaCalc.edited === true };
+    }
+    deadlines = stored.lmsDeadlines;
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;
     attendance.nextRefreshAt = refreshAt(stored.attendanceLastAttemptAt, stored.attendanceBackoffUntil);

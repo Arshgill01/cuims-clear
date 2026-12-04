@@ -16,7 +16,7 @@ const T = loadThemes();
 const IDS = T.list.map((entry) => entry.id);
 
 test("the themes are the default plus a varied Omarchy set, with no near-duplicate whites", () => {
-  assert.deepEqual([...IDS], ["clear", "tokyo-night", "catppuccin", "gruvbox", "everforest", "kanagawa", "nord", "osaka-jade", "retro-82", "matte-black", "solitude", "ristretto", "ethereal", "lumon", "hackerman", "last-horizon", "miasma", "founders", "founders-black", "catppuccin-latte", "flexoki-light", "rose-pine"]);
+  assert.deepEqual([...IDS], ["clear", "last-bench", "tokyo-night", "catppuccin", "gruvbox", "everforest", "kanagawa", "nord", "osaka-jade", "retro-82", "matte-black", "solitude", "ristretto", "ethereal", "lumon", "hackerman", "last-horizon", "miasma", "founders", "founders-black", "catppuccin-latte", "flexoki-light", "rose-pine"]);
   assert.equal(T.list.filter((entry) => entry.scheme === "light" && !entry.founders).length, 4);
 });
 
@@ -25,8 +25,54 @@ test("Founding 100 is two founders-only themes, paper and black card, and the pi
   assert.equal(T.tokens("founders").signature, "founders");
   assert.equal(T.tokens("founders-black").signature, "black");
   const popup = readFileSync(new URL("../outputs/cuims-clear-firefox/popup.js", import.meta.url), "utf8");
-  assert.match(popup, /const locked = entry\.founders && !isFounder;/);
+  const picker = readFileSync(new URL("../outputs/cuims-clear-firefox/popup-themes.js", import.meta.url), "utf8");
+  assert.match(picker, /const locked = entry\.founders && !isFounder;/);
   assert.match(popup, /isFounder = stored\.founding\?\.founder === true;/);
+});
+
+// "a, :is(b, c), d" -> ["a", ":is(b, c)", "d"]
+function topLevel(selector) {
+  const parts = [""];
+  let depth = 0;
+  for (const char of selector) {
+    if (char === "(") depth += 1;
+    if (char === ")") depth -= 1;
+    if (char === "," && depth === 0) parts.push("");
+    else parts[parts.length - 1] += char;
+  }
+  return parts;
+}
+
+test("Last Bench is a chalk signature theme for everyone, first in the picker's New group, and its chalk stays in its own scope", () => {
+  const entry = T.list.find((item) => item.id === "last-bench");
+  assert.deepEqual([entry.scheme, entry.founders, entry.signature, entry.fresh], ["dark", false, "chalk", true]);
+  assert.equal(JSON.stringify(T.list.filter((item) => item.fresh).map((item) => item.id)), JSON.stringify(["last-bench"]));
+  const el = { style: { setProperty() {} }, dataset: {} };
+  T.applyToPopup(el, "last-bench");
+  assert.equal(el.dataset.signature, "chalk");
+  const picker = readFileSync(new URL("../outputs/cuims-clear-firefox/popup-themes.js", import.meta.url), "utf8");
+  assert.match(picker, /\["fresh", "New"\]/);
+  assert.match(picker, /!entry\.founders && !entry\.fresh && entry\.scheme === scheme/, "listed once, not again under Dark");
+  for (const build of ["firefox", "chrome"]) {
+    const dir = new URL(`../outputs/cuims-clear-${build}/`, import.meta.url);
+    const popup = readFileSync(new URL("popup.html", dir), "utf8");
+    assert.match(popup, /<link rel="stylesheet" href="chalk\.css" \/>/, build);
+    for (const file of ["chalk.css", "chalk-cuims.css", "chalk-lms.css", "fonts/kalam-regular.woff2", "fonts/kalam-bold.woff2", "fonts/OFL-Kalam.txt"]) {
+      assert.ok(readFileSync(new URL(file, dir)).length > 100, `${build}: ${file}`);
+    }
+    // Every rule is scoped to the signature, except the picker's own preview
+    // card and the font faces.
+    for (const [file, scope] of [["chalk.css", 'html[data-signature="chalk"]'], ["chalk-cuims.css", 'html[data-cc-signature="chalk"]'], ["chalk-lms.css", 'html[data-cc-signature="chalk"]']]) {
+      const css = readFileSync(new URL(file, dir), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/url\("[^"]*"\)/g, "url()");
+      const selectors = [...css.matchAll(/(^|})\s*([^{}@\s][^{}]*?)\s*{/g)].map((match) => match[2].trim()).filter((selector) => !/^(from|to)$/.test(selector));
+      assert.ok(selectors.length > 5, file);
+      for (const selector of selectors) {
+        for (const part of topLevel(selector)) assert.ok(part.trim().startsWith(scope) || part.trim().startsWith('.theme-card[data-signature="chalk"]'), `${build} ${file}: ${part.trim()}`);
+      }
+    }
+  }
+  // Kalam is Indian Type Foundry's, under the SIL Open Font License.
+  assert.match(readFileSync(new URL("../outputs/cuims-clear-firefox/fonts/OFL-Kalam.txt", import.meta.url), "utf8"), /SIL OPEN FONT LICENSE/);
 });
 
 test("status colours keep their hue when nudged for contrast", () => {
@@ -217,7 +263,7 @@ test("the default theme leaves CUIMS exactly as it is", () => {
   assert.deepEqual(manifest.content_scripts[0].js, ["captcha-glyphs.js", "captcha-solver.js", "themes.js", "cuims-theme.js", "ledger.js", "content.js"]);
 });
 
-test("only the founders' themes mark the page with a signature, and switching away clears it", () => {
+test("only the signature themes mark the page with a signature, and switching away clears it", () => {
   const el = { style: { setProperty() {} }, dataset: {} };
   T.applyToPopup(el, "founders");
   assert.equal(el.dataset.signature, "founders");

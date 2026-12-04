@@ -5,8 +5,8 @@ CAPTCHA solving, quiet mode for event/feedback overlays, a cleaner LMS course
 directory that pairs syllabus materials with semester work, and an **Attendance**
 tab that reads your attendance and safe-skip counts without opening CUIMS, a **Forecast**
 tab that projects each subject to the last day of classes and plans skips, a **Marks**
-tab weighted the way CU counts internal marks, one-button duty leave filling on CUIMS, and twenty-two
-colour themes (including two reserved for pre-1.0 users) that restyle the popup, LMS pages, CUIMS itself and the toolbar icon together.
+tab weighted the way CU counts internal marks, one-button duty leave filling on CUIMS, and twenty-three
+colour themes (including Last Bench for exam season, and two reserved for pre-1.0 users) that restyle the popup, LMS pages, CUIMS itself and the toolbar icon together.
 
 Chrome cannot load the Firefox folder. This package is the Chrome MV3 build.
 
@@ -44,8 +44,8 @@ Unpacked extensions stay installed. If Chrome disabled it, open
 
 ## Chrome Web Store release
 
-Version 1.0.0 is prepared for manual store submission. Release notes and the
-publication checklist are in `store/RELEASE-NOTES-1.0.0.md` in the repository.
+Version 1.2.0 is prepared for manual store submission. Release notes and the
+publication checklist are in `store/RELEASE-NOTES-1.2.0.md` in the repository.
 
 `scripts/sync-chrome-build.sh` synchronizes the shared login, popup, solver,
 and LMS files from the Firefox build. Chrome manifest and service-worker files

@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { contentSource } from "./content-source.mjs";
 
 const source = (name) => readFileSync(new URL(`../outputs/cuims-clear-chrome/${name}`, import.meta.url), "utf8");
+// The popup as popup.html loads it: its update notices and theme picker first.
+const popupSource = () => ["popup-updates.js", "popup-themes.js", "popup.js"].map(source).join("\n");
 
 function memoryStorage() {
   const map = new Map();
@@ -149,7 +151,7 @@ test("Chrome popup saves credentials and Clear login removes them without erasin
   };
   let saved;
   let removed;
-  vm.runInNewContext(source("popup.js"), {
+  vm.runInNewContext(popupSource(), {
     document: { querySelector: element, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ setAttribute() {}, append() {} }) },
     window: { clearTimeout() {}, setTimeout() {}, setInterval() {}, clearInterval() {} },
     CuimsAttendance: { buildAnalytics() { return null; }, renderAttendance() { return ""; }, buildForecast() { return null; }, renderForecast() { return ""; }, bindForecastCharts: () => ({ busy: () => false }), escapeHtml: (value) => String(value) },
@@ -176,7 +178,15 @@ test("Chrome popup saves credentials and Clear login removes them without erasin
   assert.equal(removed, undefined, "the first press only asks");
   element("#clear-login").click();
   assert.deepEqual(removed.slice(0, 2), ["uid", "password"]);
-  assert.ok(removed.includes("attendanceSnapshot"), "Clear login also forgets attendance");
+  for (const key of ["attendanceSnapshot", "attendanceExamMarks", "marksWantedAt", "attendanceResult", "resultWantedAt", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline"]) {
+    assert.ok(removed.includes(key), `Clear login also forgets ${key}`);
+  }
+  const daemonSource = readFileSync(new URL("../outputs/cuims-clear-firefox/attendance-daemon.js", import.meta.url), "utf8");
+  const studentKeys = daemonSource.match(/const STUDENT_KEYS = \[([^\]]+)\]/);
+  assert.ok(studentKeys, "STUDENT_KEYS defined in attendance-daemon.js");
+  for (const key of ["attendanceExamMarks", "attendanceResult", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline"]) {
+    assert.match(studentKeys[1], new RegExp(`"${key}"`), `STUDENT_KEYS clears ${key}`);
+  }
   assert.equal(removed.includes("autoSubmitLogin"), false, "preferences stay");
   assert.equal(element("#password").value, "");
 });
@@ -205,7 +215,7 @@ test("Open CUIMS and Open LMS still open their tab when the background cannot be
         runtime.lastError = undefined;
       },
     };
-    vm.runInNewContext(source("popup.js"), {
+    vm.runInNewContext(popupSource(), {
       document: { querySelector: element, querySelectorAll: () => [], addEventListener() {}, createElement: () => ({ setAttribute() {}, append() {} }) },
       window: { clearTimeout() {}, setTimeout() {}, setInterval() {}, clearInterval() {}, close: () => (closed = true) },
       setTimeout: (fn) => fn(),

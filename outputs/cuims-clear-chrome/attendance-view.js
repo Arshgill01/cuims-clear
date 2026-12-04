@@ -16,6 +16,8 @@
   // CUIMS's Duty Leave page; duty-leave.js takes it to External and fills
   // the form from the days the student was absent.
   const DUTY_LEAVE_URL = "https://students.cuchd.in/frmStudentApplyDutyLeave.aspx";
+  // medical-leave.js offers the recent days absent throughout.
+  const MEDICAL_LEAVE_URL = "https://students.cuchd.in/frmStudentMedicalLeaveApply.aspx";
 
   function escapeHtml(value) {
     return String(value ?? "")
@@ -52,9 +54,10 @@
 
   function chip(item) {
     const kind = KIND[item.kind] ? ` ${KIND[item.kind]}` : "";
-    const label = `${item.time}${kind} class, ${STATE_LABEL[item.state] || ""}`;
+    const label = `${item.time}${kind} class, ${STATE_LABEL[item.state] || ""}${item.must ? ", don't skip: no room left" : ""}`;
     const glyph = STATE_GLYPH[item.state] ? `<span aria-hidden="true">${STATE_GLYPH[item.state]}</span>` : "";
-    return `<li class="chip is-${escapeHtml(item.state)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${glyph}${escapeHtml(item.time)}</li>`;
+    const must = item.must ? `<span class="chip-must" aria-hidden="true">Don't skip</span>` : "";
+    return `<li class="chip is-${escapeHtml(item.state)}${item.must ? " is-must" : ""}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${glyph}${escapeHtml(item.time)}${must}</li>`;
   }
 
   // What the line asks of the student: room to skip, classes to make up, or hold.
@@ -127,7 +130,7 @@
       ${projection}
       <p class="leave-approved">Approved so far: ${escapeHtml(counted)}</p>
       ${low ? `<p class="leave-approved">${api.VDL_PER_SUBJECT} VDL per subject each semester · fewest left: ${escapeHtml(low.title)} (${low.leave.vdlLeft})</p>` : ""}
-      <a class="text-button leave-file" href="${DUTY_LEAVE_URL}" target="_blank" rel="noreferrer">File duty leave<span aria-hidden="true"> ↗</span></a>
+      <p class="leave-files"><a class="text-button leave-file" href="${DUTY_LEAVE_URL}" target="_blank" rel="noreferrer">File duty leave<span aria-hidden="true"> ↗</span></a><a class="text-button leave-file" href="${MEDICAL_LEAVE_URL}" target="_blank" rel="noreferrer">File medical leave<span aria-hidden="true"> ↗</span></a></p>
     </section>`;
   }
 
@@ -210,7 +213,10 @@
     const subjectMark = Math.round(goal.subject * 100);
     const overallMark = Math.round((goal.overall || goal.subject) * 100);
     const rule = goal.overall ? `${subjectMark}% per subject and ${overallMark}% overall` : `${subjectMark}% in every subject`;
+    // `state.lead` and `state.checks`: the insights cards (insights-view.js),
+    // drawn by the popup from data this view does not see.
     return `${toolbar(analytics, state, now)}
+      ${state.lead || ""}
       ${goalSwitch(goal)}
       <section class="overall tone-${escapeHtml(overall.tone)}" aria-label="Overall attendance">
         <div class="course-top">
@@ -222,6 +228,7 @@
         ${analytics.dayOff ? `<p class="course-line day-off">${escapeHtml(dayOffLine(analytics.dayOff))}</p>` : ""}
       </section>
       ${leaveCard(analytics, now)}
+      ${state.checks || ""}
       <ul class="course-list" aria-label="Subjects">${analytics.subjects.map((subject) => subjectRow(subject, subjectMark)).join("")}</ul>
       <p class="attendance-foot">Goal: ${escapeHtml(rule)}. Every figure is what CUIMS has posted; skips assume you attend the rest. Approved leave drops a class from the count; pending leave counts as absent until approved. Forecast plans skips and projects your semester.</p>`;
   }

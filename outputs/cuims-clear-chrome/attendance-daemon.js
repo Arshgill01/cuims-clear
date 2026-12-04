@@ -115,6 +115,9 @@
     attendanceDateSheet: null,
     attendanceExamMarks: null,
     marksWantedAt: 0,
+    attendanceResult: null,
+    resultWantedAt: 0,
+    attendanceCourseInfo: null,
     academicCalendar: "auto",
     attendanceRequests: [],
     attendanceSessionRequests: [],
@@ -142,7 +145,7 @@
   const PAGE_KEYS = { tabPageAt: 0, tabMenuOkAt: 0, pagesPausedUntil: 0, pagesPausedAt: 0, tabLimitedAt: 0 };
 
   // Everything read for one student. A different saved UID starts over.
-  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceMeta", "attendanceStatus"];
+  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline", "attendanceMeta", "attendanceStatus"];
 
   // A refusal the background met (pagesPausedUntil) or a CUIMS tab met
   // (tabLimitedAt: error.html or an empty menu) holds pages, unless a CUIMS
@@ -512,6 +515,7 @@
       try {
         const fresh = await client.readTimetable(request);
         await markPageServed(state);
+        await noteShape("timetable", true);
         if (fresh.length) {
           await saveTimetable(state, fresh, meta);
           return { slots: fresh, outcome: "ok" };
@@ -534,11 +538,36 @@
       return { slots: saved.slots, outcome: "failed" };
     }
 
+    // ---- page shapes ----
+
+    // Per page: when it last parsed as the page we know, when it last came
+    // back unrecognised, and that page's skeleton (ids only). The popup says
+    // so while the last answer was unrecognised (cuimsPageShapes).
+    async function noteShape(kind, ok, fingerprint) {
+      if (!kind) return;
+      const { cuimsPageShapes } = await storage.get({ cuimsPageShapes: {} });
+      const shapes = cuimsPageShapes && typeof cuimsPageShapes === "object" ? cuimsPageShapes : {};
+      const entry = { ...(shapes[kind] || {}) };
+      if (ok) {
+        if (entry.okAt && !(Number(entry.badAt || 0) > Number(entry.okAt)) && now() - Number(entry.okAt) < HOUR) return;
+        entry.okAt = now();
+      } else {
+        entry.badAt = now();
+        entry.fingerprint = fingerprint || null;
+        note({ by: "bg", path: fingerprint?.path || "", result: "page-shape" });
+      }
+      await storage.set({ cuimsPageShapes: { ...shapes, [kind]: entry } });
+    }
+
     // What an optional page's failure means for the read: "stop" (a tab is
     // in use, our own budget), "refused" (CUIMS refused it: pages pause),
     // "signed-out" (worth one sign-in), or "failed" (this page waits for its
-    // retry).
+    // retry). A page CUIMS redesigned is "failed": kept, said, tried again.
     async function optionalOutcome(state, error) {
+      if (error.code === "page-shape") {
+        await noteShape(error.detail?.kind, false, error.detail?.fingerprint);
+        return "failed";
+      }
       if (error.code === "yield" || error.code === "tab-login" || error.code === "busy" || error.code === "cancelled") return "stop";
       if (error.code === "page-limit") {
         await pausePages(state);
@@ -653,6 +682,7 @@
       try {
         const applications = await client.readLeavePage(request, which);
         await markPageServed(state);
+        await noteShape(which, true);
         leaves = await mergeLeaves(leaves, which, applications);
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -674,6 +704,7 @@
       if (!client.LEAVE_PAGES[which]) return null;
       const state = await storage.get(DEFAULTS);
       const applications = which === "dl" ? client.parseDutyLeaves(html) : client.parseMedicalLeaves(html);
+      await noteShape(which, true);
       const leaves = await mergeLeaves(currentLeaves(state), which, applications);
       if (state.attendanceSnapshot) {
         await storage.set({ attendanceSnapshot: { ...state.attendanceSnapshot, leaves: snapshotLeaves(leaves) } });
@@ -685,6 +716,7 @@
     async function readTimetableUpdate(html) {
       const slots = client.parseTimetable(html);
       if (!slots.length) return null;
+      await noteShape("timetable", true);
       const state = await storage.get(DEFAULTS);
       await saveTimetable(state, slots, state.attendanceMeta);
       if (state.attendanceSnapshot) {
@@ -742,6 +774,7 @@
       try {
         const exams = await client.readDateSheet(request);
         await markPageServed(state);
+        await noteShape("datesheet", true);
         return { exams: await mergeDateSheet(state, exams, true), outcome: "ok" };
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -758,6 +791,7 @@
     async function readDateSheetUpdate(html) {
       const exams = client.parseDateSheet(html);
       if (!exams.length) return null;
+      await noteShape("datesheet", true);
       const state = await storage.get(DEFAULTS);
       const all = await mergeDateSheet(state, exams, false);
       if (state.attendanceSnapshot) await storage.set({ attendanceSnapshot: { ...state.attendanceSnapshot, exams: all } });
@@ -793,6 +827,7 @@
       try {
         const page = await client.readExamMarks(request);
         await markPageServed(state);
+        await noteShape("marks", true);
         return { examMarks: await saveExamMarks(state, page, true), outcome: "ok" };
       } catch (error) {
         if (error.code === "portal-busy") throw error;
@@ -809,7 +844,101 @@
     async function readExamMarksUpdate(html) {
       const page = root.CuimsMarks?.parseMarksPage(html);
       if (!page || (!page.session && !page.subjects.length)) return null;
+      await noteShape("marks", true);
       return saveExamMarks(await storage.get(DEFAULTS), page, false);
+    }
+
+    // ---- Result (grades, SGPA, CGPA) ----
+
+    // Like Marks View: read only when the Marks tab asks (resultWantedAt),
+    // and taken for free whenever the student opens Result on CUIMS.
+    function resultDue(state) {
+      const saved = state.attendanceResult || {};
+      const wanted = Number(state.resultWantedAt || 0);
+      return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0);
+    }
+
+    async function saveResult(state, read, tried) {
+      const next = { cgpa: read.cgpa, semesters: read.semesters, savedAt: now(), triedAt: tried ? now() : Number(state.attendanceResult?.triedAt || 0) };
+      state.attendanceResult = next;
+      await storage.set({ attendanceResult: next });
+      return next;
+    }
+
+    async function readResultPage(state, request, onStep) {
+      await onStep("Reading your grades…");
+      try {
+        const read = await client.readResult(request);
+        await markPageServed(state);
+        await noteShape("result", true);
+        return { result: await saveResult(state, read, true), outcome: "ok" };
+      } catch (error) {
+        if (error.code === "portal-busy") throw error;
+        const outcome = await optionalOutcome(state, error);
+        if (outcome === "failed") {
+          state.attendanceResult = { ...(state.attendanceResult || {}), triedAt: now() };
+          await storage.set({ attendanceResult: state.attendanceResult });
+        }
+        return { result: state.attendanceResult, outcome };
+      }
+    }
+
+    async function readResultUpdate(html) {
+      const read = root.CuimsMarks?.parseResultPage(html);
+      if (!read || (!read.semesters.length && read.cgpa == null)) return null;
+      await noteShape("result", true);
+      return saveResult(await storage.get(DEFAULTS), read, false);
+    }
+
+    // ---- My Courses and Lecture Plan (credits) ----
+
+    // What the student's open My Courses page hands over (my-courses.js):
+    // the course list, and each lecture plan read from it. Never requested
+    // from here. attendanceCourseInfo:
+    //   { savedAt, courses: { CODE: { code, title, section, type, plan, planAt } } }
+    const courseKey = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const shortText = (value, max = 80) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+    async function readCoursesUpdate(rows) {
+      const list = (Array.isArray(rows) ? rows : []).slice(0, 30).filter((row) => /^[A-Z0-9-]{4,16}$/i.test(String(row?.code || "").trim()));
+      if (!list.length) return null;
+      const { attendanceCourseInfo: saved } = await storage.get({ attendanceCourseInfo: null });
+      const before = saved?.courses || {};
+      const courses = {};
+      for (const [order, row] of list.entries()) {
+        const key = courseKey(row.code);
+        const old = before[key] || {};
+        // Storage does not keep key order: each course keeps its place.
+        courses[key] = { ...old, order, code: shortText(row.code, 16).toUpperCase(), title: shortText(row.title), section: shortText(row.section, 40), type: shortText(row.type, 30), hasPlan: row.hasPlan !== false };
+      }
+      // A course no longer listed belongs to an earlier semester: dropped.
+      const next = { savedAt: now(), courses };
+      await storage.set({ attendanceCourseInfo: next });
+      return next;
+    }
+
+    async function readCoursePlanUpdate(code, plan) {
+      const key = courseKey(code);
+      const credit = Number(plan?.credit);
+      if (!key || !Number.isFinite(credit) || credit < 0 || credit > 40) return null;
+      const { attendanceCourseInfo: saved } = await storage.get({ attendanceCourseInfo: null });
+      const courses = { ...(saved?.courses || {}) };
+      const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+      const kept = {
+        credit,
+        ltp: { lecture: number(plan.ltp?.lecture), tutorial: number(plan.ltp?.tutorial), practical: number(plan.ltp?.practical) },
+        subjectType: shortText(plan.subjectType, 12),
+        courseType: shortText(plan.courseType, 40),
+        category: shortText(plan.category, 40),
+        assessment: shortText(plan.assessment, 40),
+        delivery: shortText(plan.delivery, 40),
+        exams: (Array.isArray(plan.exams) ? plan.exams : []).slice(0, 40).map((exam) => ({ name: shortText(exam?.name, 80), max: number(exam?.max), weighted: number(exam?.weighted) })),
+        reader: number(plan.reader),
+      };
+      courses[key] = { code: shortText(code, 16).toUpperCase(), ...(courses[key] || {}), plan: kept, planAt: now() };
+      const next = { savedAt: Number(saved?.savedAt || 0) || now(), courses };
+      await storage.set({ attendanceCourseInfo: next });
+      return next;
     }
 
     // ---- optional pages ----
@@ -849,6 +978,7 @@
       if (!done.has("timetable") && !timetableOf(state).slots.length && timetableDue(state, meta)) return "first-timetable";
       // Asked for on the Marks tab, so it goes ahead of the routine pages.
       if (!done.has("marks") && examMarksDue(state)) return "marks";
+      if (!done.has("result") && resultDue(state)) return "result";
       const leave = dueLeave(currentLeaves(state));
       if (leave && !done.has(leave)) return leave;
       const other = leave === "dl" ? "ml" : leave === "ml" ? "dl" : "";
@@ -872,6 +1002,10 @@
       if (which === "marks") {
         const { examMarks, outcome } = await readExamMarksPage(state, paced, onStep);
         return { outcome, found: { examMarks } };
+      }
+      if (which === "result") {
+        const { result, outcome } = await readResultPage(state, paced, onStep);
+        return { outcome, found: { result } };
       }
       const { leaves, outcome } = await readLeave(state, paced, which, onStep);
       return { outcome, found: { leaves } };
@@ -897,7 +1031,7 @@
         done.add(which === "first-timetable" ? "timetable" : which);
         // Pages the student is waiting on (a first timetable, marks they
         // asked for) keep a minute from a tab's last page, not five.
-        const waitedOn = which === "first-timetable" || which === "marks";
+        const waitedOn = which === "first-timetable" || which === "marks" || which === "result";
         const gap = waitedOn ? FIRST_TIMETABLE_GAP_MS : PAGE_GAP_MS;
         // The first page also keeps five minutes from the background's own
         // last page (not after a sign-in of this read); later ones six seconds.
@@ -1208,6 +1342,18 @@
       return exclusive(() => readExamMarksUpdate(html));
     }
 
+    function ingestResultPage(html) {
+      return exclusive(() => readResultUpdate(html));
+    }
+
+    function ingestCoursesPage(rows) {
+      return exclusive(() => readCoursesUpdate(rows));
+    }
+
+    function ingestCoursePlan(code, plan) {
+      return exclusive(() => readCoursePlanUpdate(code, plan));
+    }
+
     // The saved UID changed: drop the last student's reads right away.
     function checkStudent() {
       return exclusive(async () => {
@@ -1215,7 +1361,7 @@
       });
     }
 
-    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, noteTabPage, checkStudent };
+    return { refresh, afterTabSignIn, ingestLeavePage, ingestTimetablePage, ingestDateSheetPage, ingestMarksPage, ingestResultPage, ingestCoursesPage, ingestCoursePlan, noteTabPage, checkStudent };
   }
 
   api.DAEMON_DEFAULTS = DEFAULTS;

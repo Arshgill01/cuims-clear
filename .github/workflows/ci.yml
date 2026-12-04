@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  packages:
+    name: Packages stay in step
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Chrome build matches the Firefox source
+        run: |
+          npm run sync
+          if ! git diff --quiet -- outputs/cuims-clear-chrome; then
+            echo "::error::outputs/cuims-clear-chrome differs from the Firefox source. Run npm run sync and commit."
+            git --no-pager diff --stat -- outputs/cuims-clear-chrome
+            exit 1
+          fi
+      - name: Both manifests carry the same version
+        run: |
+          node -e '
+            const ff = require("./outputs/cuims-clear-firefox/manifest.json").version;
+            const ch = require("./outputs/cuims-clear-chrome/manifest.json").version;
+            if (ff !== ch) { console.error(`::error::Firefox ${ff} and Chrome ${ch} manifests differ`); process.exit(1); }
+            console.log(`Both builds are ${ff}`);
+          '
+      - name: No new whitespace errors
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          git diff --check "${{ github.event.pull_request.base.sha }}" HEAD -- . ':!tests/fixtures' ':!outputs/dist'
+      - name: web-ext lint (Firefox build)
+        run: npx --yes web-ext@10.8.0 lint --source-dir outputs/cuims-clear-firefox
+
+  browsers:
+    name: Real-browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Ubuntu 24.04 restricts unprivileged user namespaces, which Chrome's sandbox needs.
+      - name: Allow the Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Locate browsers
+        run: |
+          chrome="$(command -v google-chrome || true)"
+          firefox="$(command -v firefox || true)"
+          if [ -z "$chrome" ] || [ -z "$firefox" ]; then
+            echo "::error::Chrome or Firefox is missing from the runner; browser tests would silently skip."
+            exit 1
+          fi
+          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
+          echo "FIREFOX_BIN=$firefox" >> "$GITHUB_ENV"
+          "$chrome" --version
+          "$firefox" --version
+      - run: npm test
+      - name: Keep screenshots from failed runs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: work/e2e/results/
+          if-no-files-found: ignore
+          retention-days: 7

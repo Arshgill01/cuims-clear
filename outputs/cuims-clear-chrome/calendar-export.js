@@ -174,6 +174,42 @@
     return { text: wrap("Exams · CUIMS Clear", events), count: events.length };
   }
 
+  // LMS deadlines (deadlines-model.js): [{ id, name, verb, due (ms), course,
+  // code, kind, url }]. Each at its due time, reminded the day before and two
+  // hours before.
+  function deadlinesIcs(events, now = new Date()) {
+    const at = (ms) => stamp(new Date(ms));
+    const list = (events || []).filter((event) => Number.isFinite(event?.due) && event.due > now.getTime());
+    if (!list.length) return null;
+    const lines = list.map((event) => {
+      const title = `${event.name}${event.verb ? ` ${event.verb}` : ""}`;
+      return [
+        "BEGIN:VEVENT",
+        `UID:lms-${hash([event.id, event.name, event.due].join("|"))}@cuims-clear`,
+        `DTSTAMP:${stamp(now)}`,
+        `DTSTART:${at(event.due)}`,
+        `DTEND:${at(event.due)}`,
+        `SUMMARY:${escapeText(event.course ? `${title} · ${event.course}` : title)}`,
+        `DESCRIPTION:${escapeText([event.kind, event.code, event.url].filter(Boolean).join("\n"))}`,
+        ...(event.url ? [`URL:${event.url}`] : []),
+        "CATEGORIES:Deadline",
+        "TRANSP:TRANSPARENT",
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${escapeText(`Tomorrow: ${title}`)}`,
+        "TRIGGER:-P1D",
+        "END:VALARM",
+        "BEGIN:VALARM",
+        "ACTION:DISPLAY",
+        `DESCRIPTION:${escapeText(`In two hours: ${title}`)}`,
+        "TRIGGER:-PT2H",
+        "END:VALARM",
+        "END:VEVENT",
+      ];
+    });
+    return { text: wrap("LMS deadlines · CUIMS Clear", lines), count: lines.length };
+  }
+
   // Hands the file to the browser's download. Works from a page, a content
   // script and the popup.
   function download(text, filename) {
@@ -189,5 +225,5 @@
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
-  root.CuimsCalendarExport = { classesIcs, examsIcs, download, fold, escapeText, EXAM_MINUTES };
+  root.CuimsCalendarExport = { classesIcs, examsIcs, deadlinesIcs, download, fold, escapeText, EXAM_MINUTES };
 })(globalThis);

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CUIMS Clear",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Faster CUIMS login, attendance and safe-skip counts without opening the portal, and a cleaner LMS.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -55,11 +55,15 @@
         "calendar-export.js",
         "marks-model.js",
         "cuims-tidy.js",
-        "duty-leave.js"
+        "duty-leave.js",
+        "medical-leave.js",
+        "lecture-plan.js",
+        "my-courses.js"
       ],
       "css": [
         "cuims-tidy.css",
-        "founders-cuims.css"
+        "founders-cuims.css",
+        "chalk-cuims.css"
       ],
       "run_at": "document_start"
     },
@@ -95,7 +99,8 @@
       ],
       "css": [
         "lms.css",
-        "founders-lms.css"
+        "founders-lms.css",
+        "chalk-lms.css"
       ],
       "run_at": "document_start"
     },
@@ -106,6 +111,16 @@
       "js": [
         "update-check.js",
         "update-bar.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://lms.cuchd.in/*"
+      ],
+      "js": [
+        "deadlines-model.js",
+        "deadlines-tab.js"
       ],
       "run_at": "document_idle"
     }

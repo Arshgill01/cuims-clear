@@ -50,6 +50,9 @@ function startAttendanceBackground(solveCaptcha) {
     if (message?.type === "cuims-clear:timetable-page") work = () => attendance.ingestTimetablePage(String(message.html || ""));
     if (message?.type === "cuims-clear:datesheet-page") work = () => attendance.ingestDateSheetPage(String(message.html || ""));
     if (message?.type === "cuims-clear:marks-page") work = () => attendance.ingestMarksPage(String(message.html || ""));
+    if (message?.type === "cuims-clear:result-page") work = () => attendance.ingestResultPage(String(message.html || ""));
+    if (message?.type === "cuims-clear:courses-page") work = () => attendance.ingestCoursesPage(message.rows);
+    if (message?.type === "cuims-clear:course-plan") work = () => attendance.ingestCoursePlan(String(message.code || ""), message.plan);
     if (message?.type === "cuims-clear:tab-page") work = () => attendance.noteTabPage({ path: message.path, result: message.result });
     if (work) cuimsKeepAwake(() => settled.then(work)).catch(() => {});
   });
