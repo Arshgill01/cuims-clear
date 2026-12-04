@@ -54,8 +54,6 @@ The extension has access only to pages under `https://students.cuchd.in/*` and
 Firefox extension storage is not encrypted. Anyone with access to the user's Firefox
 profile may be able to read locally stored values.
 
-Last updated: 17 October 2026.
-
 ## The 1.0 page
 
 From version 1.0 the extension keeps a few counts in storage.local for the receipt on
@@ -117,3 +115,5 @@ image on your device; sharing it is up to you. Uninstalling the extension remove
   values) locally so Copy details can include it in a report the student chooses to send.
 
 None of this is sent to the developer or anywhere else.
+
+Last updated: 4 December 2026.

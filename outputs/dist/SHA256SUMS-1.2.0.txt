@@ -1,2 +1,2 @@
-ef9130cbd911afd1f68e9feaabff95c44ef43577f69ee8a0c4d4b06681b46248  cuims-clear-chrome-1.2.0.zip
-3458b18011a49ccaf561f4558de153701642cb615eb3674a9e2e7973cf6e639e  cuims-clear-firefox-1.2.0.zip
+574eef028eb10a5a2bdd6cf22862688011b05d29213c734f9c007ea90f68eed3  cuims-clear-chrome-1.2.0.zip
+26e8bb8d63e530e4c82a500ca2558d0a66b4015a59ea727b7c7dfd93544e7d4e  cuims-clear-firefox-1.2.0.zip

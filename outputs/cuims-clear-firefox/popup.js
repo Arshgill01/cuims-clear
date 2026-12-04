@@ -31,6 +31,11 @@ const ATTENDANCE_KEYS = [
   "attendancePlan",
   "attendanceHistory",
   "attendanceDateSheet",
+  "attendanceExamMarks",
+  "marksWantedAt",
+  "attendanceResult",
+  "resultWantedAt",
+  "lmsDeadlines",
   "attendanceOwner",
   "seenBaseline",
 ];
@@ -222,6 +227,11 @@ clearLogin.addEventListener("click", () => {
   chrome.storage.local.remove(["uid", "password", ...ATTENDANCE_KEYS], () => {
     attendance = { snapshot: null, status: null, error: "", code: "", history: null };
     leavesSaved = null;
+    marks = { ...marks, saved: null, wantedAt: 0 };
+    grades = { saved: null, wantedAt: 0 };
+    gpaCalc = { rows: [], past: [], target: "", edited: false };
+    courseInfo = null;
+    deadlines = null;
     seen = { shown: null, stored: null, suspects: [], codes: {} };
     prefs.plan = [];
     savedLogin = { uid: "", password: "" };

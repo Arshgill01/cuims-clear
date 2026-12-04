@@ -178,7 +178,15 @@ test("Chrome popup saves credentials and Clear login removes them without erasin
   assert.equal(removed, undefined, "the first press only asks");
   element("#clear-login").click();
   assert.deepEqual(removed.slice(0, 2), ["uid", "password"]);
-  assert.ok(removed.includes("attendanceSnapshot"), "Clear login also forgets attendance");
+  for (const key of ["attendanceSnapshot", "attendanceExamMarks", "marksWantedAt", "attendanceResult", "resultWantedAt", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline"]) {
+    assert.ok(removed.includes(key), `Clear login also forgets ${key}`);
+  }
+  const daemonSource = readFileSync(new URL("../outputs/cuims-clear-firefox/attendance-daemon.js", import.meta.url), "utf8");
+  const studentKeys = daemonSource.match(/const STUDENT_KEYS = \[([^\]]+)\]/);
+  assert.ok(studentKeys, "STUDENT_KEYS defined in attendance-daemon.js");
+  for (const key of ["attendanceExamMarks", "attendanceResult", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline"]) {
+    assert.match(studentKeys[1], new RegExp(`"${key}"`), `STUDENT_KEYS clears ${key}`);
+  }
   assert.equal(removed.includes("autoSubmitLogin"), false, "preferences stay");
   assert.equal(element("#password").value, "");
 });

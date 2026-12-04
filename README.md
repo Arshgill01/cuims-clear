@@ -14,7 +14,7 @@ It signs you in, reads the captcha on your device, shows attendance, marks and a
 [![Firefox Add-ons rating](https://img.shields.io/amo/rating/cuims-clear?color=527f17)](https://addons.mozilla.org/firefox/addon/cuims-clear/)
 <br>
 ![captcha](https://img.shields.io/badge/captcha-530%2F530_read_on--device-527f17)
-![tests](https://img.shields.io/badge/tests-383_passing-527f17)
+![tests](https://img.shields.io/badge/tests-453_passing-527f17)
 ![remote code](https://img.shields.io/badge/remote_code-none-44463f)
 ![analytics](https://img.shields.io/badge/analytics-none-44463f)
 ![manifest](https://img.shields.io/badge/manifest-V3-44463f)
@@ -50,7 +50,7 @@ The LMS lists every subject twice, once for the shared syllabus and once for you
 | **Firefox Add-ons** | **5.0★** from 3 ratings |
 | **October 2026** (Developer Dashboard export) | **255 installs** · weekly users **13 → 206** at the peak (Oct 27–28) · **198** on Oct 30 |
 | **Captcha solver** | **530 / 530** real CUIMS captchas read exactly, case included · never confidently wrong |
-| **Test suite** | **383 passing**, 0 failing · plus real-browser runs in Chrome and Firefox |
+| **Test suite** | **453 passing**, 0 failing · including real-browser runs in Chrome and Firefox |
 | **What it asks for** | 2 permissions, 2 hosts (`students.cuchd.in`, `lms.cuchd.in`) · no remote code · no analytics |
 
 <picture>
@@ -215,7 +215,7 @@ git clone https://github.com/Arshgill01/cuims-clear.git && cd cuims-clear
 
 ```bash
 npm ci
-npm test                       # every tests/*.test.mjs: 383 pass, real-browser tests skip
+npm test                       # every tests/*.test.mjs: unit tests pass, real-browser tests skip unless CHROME_BIN/FIREFOX_BIN are set
 npm run sync                   # copy the shared Firefox source into the Chrome build
 sh scripts/package.sh          # sync, test, check version parity, zip both builds into outputs/dist
 ```

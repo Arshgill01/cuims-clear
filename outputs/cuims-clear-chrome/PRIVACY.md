@@ -94,10 +94,6 @@ with the Chrome Web Store User Data Policy, including its Limited Use
 requirements. It is not used for advertising, unrelated purposes, creditworthiness,
 or lending. The developer does not have access to your portal data.
 
-Contact: arshgill6120@gmail.com
-
-Last updated: 17 October 2026.
-
 ## Grades, LMS deadlines and the attendance cards
 
 - **Grades.** The first time the Marks tab opens, or on Read grades, the extension reads
@@ -145,3 +141,7 @@ Last updated: 17 October 2026.
   values) locally so Copy details can include it in a report the student chooses to send.
 
 None of this is sent to the developer or anywhere else.
+
+Contact: arshgill6120@gmail.com
+
+Last updated: 4 December 2026.
