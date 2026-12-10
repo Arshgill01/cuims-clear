@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!-- CUIMS's Result (Regular) page (result.aspx), markup as served on 1 Nov
+     2026: the result type, the CGPA, then each semester's SGPA and grades.
+     Name, photo and every value invented; the grades add up to the SGPAs
+     and the CGPA on CU's ten-point scale. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Result</title></head>
+<body>
+<form method="post" action="./result.aspx" id="form1">
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs" />
+<div id="uims_sidebar"><ul class="nav" id="menu-content"><li><a href="StudentHome.aspx">Home</a></li><li><a href="result.aspx">Result ( Regular )</a></li></ul></div>
+<div class="row">
+  <div class="col-md-3">
+    <div class="input-group">
+      <span id="ddlResultType" class="input-group-addon">Result Type</span>
+      <select name="ctl00$ContentPlaceHolder1$wucResult1$ddlResultType" onchange="javascript:setTimeout('__doPostBack(\'ctl00$ContentPlaceHolder1$wucResult1$ddlResultType\',\'\')', 0)" id="ContentPlaceHolder1_wucResult1_ddlResultType" class="form-control">
+        <option selected="selected" value="Final">Final</option>
+        <option value="Session">Session</option>
+      </select>
+    </div>
+  </div>
+  <div id="ContentPlaceHolder1_wucResult1_Div1" class="col-md-3">
+    <input type="submit" name="ctl00$ContentPlaceHolder1$wucResult1$btnShowResult" value="Show Result" id="ContentPlaceHolder1_wucResult1_btnShowResult" class="btn btn-primary btn-sm" />
+  </div>
+</div>
+<div id="ContentPlaceHolder1_wucResult1_dvResult" class="dvResult">
+  <div class="row"><div class="col-sm-12 text-center"><div class="from-control"><span id="ContentPlaceHolder1_wucResult1_lblCourseName"></span> <span id="ContentPlaceHolder1_wucResult1_lblCourse">CS201-BACHELOR OF ENGINEERING - COMPUTER SCIENCE &amp; ENGINEERING </span></div></div></div>
+  <div class="row">
+    <div class="col-sm-6">
+      <div class="from-control"><label> UID</label> <span id="ContentPlaceHolder1_wucResult1_lblUID" class="from-control">24BCS00000</span></div>
+      <div class="from-control"><label> Name</label> <span id="ContentPlaceHolder1_wucResult1_lblName" class="from-control">TEST STUDENT</span></div>
+      <div id="ContentPlaceHolder1_wucResult1_divCGPA" class="from-control"><label> CGPA</label> <span id="ContentPlaceHolder1_wucResult1_lblCGPA">8.28</span></div>
+    </div>
+    <div class="col-sm-6 text-right"><img id="ContentPlaceHolder1_wucResult1_imgStudent" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="height:100px;" /></div>
+  </div>
+  <div class="row"><div>
+    <table cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult" style="width:100%;border-collapse:collapse;"><tbody>
+      <tr><td>
+        <div id="ContentPlaceHolder1_wucResult1_dlResult_div_sticky_0" class="sticky-wrap 450"><span style="font-size: larger; font-weight: bold;"> Semester : </span> <span id="ContentPlaceHolder1_wucResult1_dlResult_lblSem_0" style="color: #009900;">2</span> <span style="font-size: larger; font-weight: bold"> SGPA : 8.78 </span></div>
+        <div><table class="table table-border table-hover responsive" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0"><tbody>
+          <tr><th scope="col">Subject Code</th><th scope="col">Subject Name</th><th align="center" scope="col">Credits</th><th align="center" scope="col">Grade</th></tr>
+          <tr><td> 24CSH-103 </td><td> Data Structures </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_0">4.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_0">B+</span></td></tr>
+          <tr><td> 24CST-104 </td><td> Digital Electronics </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_1">3.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_1">A</span></td></tr>
+          <tr><td> 24CSP-105 </td><td> Programming Lab </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_2">2.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_2">A+</span></td></tr>
+          <tr><td> 24GPT-121 </td><td> General Proficiency-1 </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_3">1.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_3">Qualified</span></td></tr>
+        </tbody></table></div>
+      </td></tr>
+      <tr><td>
+        <div id="ContentPlaceHolder1_wucResult1_dlResult_div_sticky_1" class="sticky-wrap 1665"><span style="font-size: larger; font-weight: bold;"> Semester : </span> <span id="ContentPlaceHolder1_wucResult1_dlResult_lblSem_1" style="color: #009900;">1</span> <span style="font-size: larger; font-weight: bold"> SGPA : 7.78 </span></div>
+        <div><table class="table table-border table-hover responsive" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1"><tbody>
+          <tr><th scope="col">Subject Code</th><th scope="col">Subject Name</th><th align="center" scope="col">Credits</th><th align="center" scope="col">Grade</th></tr>
+          <tr><td> 24SMT-101 </td><td> Calculus </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblCredits_0">4.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblGrade_0">B</span></td></tr>
+          <tr><td> 24ENG-102 </td><td> Communication Skills </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblCredits_1">2.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblGrade_1">A</span></td></tr>
+          <tr><td> 24CST-103 </td><td> Programming in C </td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblCredits_2">3.00</span></td><td align="center"><span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_1_lblGrade_2">B+</span></td></tr>
+        </tbody></table></div>
+      </td></tr>
+    </tbody></table>
+  </div></div>
+</div>
+</form>
+</body>
+</html>

@@ -1,0 +1,357 @@
+/* ---- Last Bench ----
+   Exam season's classroom: the popup is a slate-green board in a dark wooden
+   frame, written on in chalk.
+   - the board: chalk dust over everything, eraser smudges where the last
+     lecture was wiped, and a freshly wet-wiped patch behind the big figures;
+   - chalk: titles and figures in Kalam (Indian Type Foundry, OFL, bundled in
+     fonts/), boxes and underlines drawn by hand, meters hatched in;
+   - the frame: the rail is the wooden edge, its tab circled in yellow chalk.
+   Body text stays in the system sans: chalk is for what is written large.
+   Everything is scoped to html[data-signature="chalk"] (themes.js sets it). */
+
+@font-face {
+  font-family: "Kalam";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/kalam-regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Kalam";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/kalam-bold.woff2") format("woff2");
+}
+
+html[data-signature="chalk"] {
+  --k-hand: "Kalam", "Chalkboard SE", "Segoe Print", "Ink Free", cursive;
+  --k-chalk: #eef0e6;
+  --k-yellow: #f3d46a;
+  --k-wood: #573a24;
+  --k-wood-dark: #382415;
+  --k-wood-ink: #eadcc4;
+  /* Chalk dust: sparse pale specks. */
+  --k-dust: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .93  0 0 0 0 .95  0 0 0 0 .9  2.6 0 0 0 -1.45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E");
+  /* Wood grain, running down the rail. */
+  --k-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='400'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .008' numOctaves='3' seed='9'/%3E%3CfeColorMatrix values='0 0 0 0 .12  0 0 0 0 .07  0 0 0 0 .03  0 0 0 -1.3 .95'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  /* A box drawn in chalk, two hands so neighbours differ. */
+  --k-box: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cfilter id='c' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='3' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='2.4'/%3E%3C/filter%3E%3Cpath d='M5 5.5Q60 3.6 115.4 4.6Q116.6 60 115.2 115.6Q60 116.8 4.4 115.2Q3.4 60 5 5.5Z' fill='none' stroke='%23eef0e6' stroke-opacity='.5' stroke-width='1.7' stroke-linejoin='round' filter='url(%23c)'/%3E%3C/svg%3E");
+  --k-box-2: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cfilter id='c' x='-5%25' y='-5%25' width='110%25' height='110%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' seed='11' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='2.4'/%3E%3C/filter%3E%3Cpath d='M4.6 4.4Q60 5.6 115.6 5.2Q115 60 116 115Q60 115.6 5.2 116.2Q4.2 60 4.6 4.4Z' fill='none' stroke='%23eef0e6' stroke-opacity='.46' stroke-width='1.7' stroke-linejoin='round' filter='url(%23c)'/%3E%3C/svg%3E");
+  /* An underline, dragged a little uphill. */
+  --k-under: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='8' viewBox='0 0 200 8' preserveAspectRatio='none'%3E%3Cfilter id='u'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='1.6'/%3E%3C/filter%3E%3Cpath d='M2 6Q70 4.4 198 2.4' fill='none' stroke='%23f3d46a' stroke-width='2' stroke-linecap='round' stroke-opacity='.85' filter='url(%23u)'/%3E%3C/svg%3E");
+  /* A ring drawn round the tab you are on. */
+  --k-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40' viewBox='0 0 60 40'%3E%3Cfilter id='r'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1' numOctaves='2' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='1.8'/%3E%3C/filter%3E%3Cpath d='M47 6.5C38 2.2 13 2.6 6.4 11.5 0.8 19.6 7.2 33.4 27 35.6 46 37.4 57.6 28.2 55.8 17.4 54.6 10.2 45 5.4 31 4.6' fill='none' stroke='%23f3d46a' stroke-width='2.2' stroke-linecap='round' filter='url(%23r)'/%3E%3C/svg%3E");
+  /* Chalk's broken edge, as a mask. */
+  --k-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='e'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23e)'/%3E%3C/svg%3E");
+}
+
+/* ---- the board ---- */
+
+html[data-signature="chalk"] body {
+  background:
+    radial-gradient(48% 22% at 78% 18%, rgb(238 240 230 / 5.5%), transparent 72%),
+    radial-gradient(36% 16% at 30% 62%, rgb(238 240 230 / 4.5%), transparent 70%),
+    radial-gradient(60% 18% at 60% 92%, rgb(238 240 230 / 4%), transparent 75%),
+    var(--canvas);
+}
+
+/* Dust over everything, chalk-pale, never in the way. */
+html[data-signature="chalk"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background-image: var(--k-dust);
+  opacity: 0.55;
+}
+
+/* Chalk is soft: the faintest bloom on what is written. */
+html[data-signature="chalk"] .pane {
+  text-shadow: 0 0 0.7px rgb(238 240 230 / 35%);
+}
+
+/* ---- the frame ---- */
+
+html[data-signature="chalk"] .rail {
+  border-right: 0;
+  color: var(--k-wood-ink);
+  background: var(--k-grain), linear-gradient(90deg, #3d281a 0%, #4d3322 46%, #432c1d 100%);
+  box-shadow: inset -2px 0 0 var(--k-wood-dark), inset -5px 0 4px -2px rgb(0 0 0 / 35%), 3px 0 6px -2px rgb(0 0 0 / 45%);
+}
+
+html[data-signature="chalk"] .rail-tabs button {
+  color: var(--k-wood-ink);
+  font-family: var(--k-hand);
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-shadow: 0 1px 0 rgb(0 0 0 / 35%);
+}
+
+html[data-signature="chalk"] .rail-tabs button:hover,
+html[data-signature="chalk"] .rail-tabs button[aria-selected="true"] {
+  color: #fff6df;
+}
+
+html[data-signature="chalk"] .rail-tabs button:hover svg {
+  background: rgb(0 0 0 / 18%);
+}
+
+/* The tab you are on is circled in yellow chalk, not filled. */
+html[data-signature="chalk"] .rail-tabs button[aria-selected="true"] svg {
+  color: var(--k-yellow);
+  background: var(--k-ring) center / 100% 100% no-repeat;
+  box-shadow: none;
+}
+
+html[data-signature="chalk"] .rail-dot {
+  border-color: var(--k-wood);
+  background: #f4909f;
+}
+
+/* The mark is a small slate in the same frame, the slashes in chalk. */
+html[data-signature="chalk"] .mark {
+  border-radius: 6px;
+  color: var(--k-chalk);
+  background: var(--k-dust), var(--canvas);
+  box-shadow: inset 0 0 0 3px var(--k-wood-dark), 0 1px 0 rgb(255 255 255 / 12%);
+  font-family: var(--k-hand);
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -1px;
+}
+
+html[data-signature="chalk"] .version {
+  color: var(--k-wood-ink);
+  font-family: var(--k-hand);
+  font-size: 12px;
+}
+
+/* ---- chalk lettering ---- */
+
+html[data-signature="chalk"] .pane-head {
+  border-bottom: 0;
+  background: linear-gradient(90deg, transparent, rgb(238 240 230 / 28%) 12%, rgb(238 240 230 / 18%) 70%, transparent) left bottom / 100% 1.5px no-repeat;
+}
+
+html[data-signature="chalk"] h1 {
+  display: inline-block;
+  padding-bottom: 3px;
+  font-family: var(--k-hand);
+  font-size: 25px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.05;
+  background: var(--k-under) left bottom / 100% 7px no-repeat;
+}
+
+html[data-signature="chalk"] .eyebrow {
+  font-family: var(--k-hand);
+  font-size: 12.5px;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+html[data-signature="chalk"] :is(.section-label, .fc-eyebrow, .overall-label, .mk-cgpa span, .gpa-verdict-label, .gpa-head) {
+  font-family: var(--k-hand);
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+html[data-signature="chalk"] .section-label {
+  color: var(--ink);
+  padding-bottom: 1px;
+  background: var(--k-under) left bottom / 100% 5px no-repeat;
+}
+
+html[data-signature="chalk"] :is(.course-title, .fc-subject-head strong, .wrapped-headline, .capsule-when, .update-news-head h2) {
+  font-family: var(--k-hand);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+html[data-signature="chalk"] :is(.course-pct, .overall-pct, .fc-big, .mk-cgpa b, .gpa-verdict strong, .gpa-teaser b, .counts, .mk-sems b) {
+  font-family: var(--k-hand);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+html[data-signature="chalk"] .course-pct {
+  font-size: 15px;
+}
+
+html[data-signature="chalk"] .overall-pct {
+  font-size: 26px;
+}
+
+html[data-signature="chalk"] .fc-big {
+  font-size: 46px;
+  line-height: 0.95;
+}
+
+html[data-signature="chalk"] :is(.goal button, .open-link, .text-button, .gpa-teaser-go) {
+  font-family: var(--k-hand);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+html[data-signature="chalk"] .goal button {
+  font-size: 13.5px;
+}
+
+html[data-signature="chalk"] .open-link {
+  font-size: 16px;
+}
+
+html[data-signature="chalk"] .text-button {
+  font-size: 13.5px;
+}
+
+/* ---- boxes drawn in chalk ---- */
+
+html[data-signature="chalk"] :is(.course, .summary, .overall, .fc-card, .club-card, .leave, .goal, .gpa-teaser, .attendance-bar + .attendance-info) {
+  border: 1px solid transparent;
+  border-image: var(--k-box) 10 / 10px / 0 stretch;
+  border-radius: 3px;
+  background-color: rgb(238 240 230 / 3%);
+}
+
+html[data-signature="chalk"] :is(.course:nth-child(even), .leave:nth-of-type(even), .fc-card:nth-of-type(even)) {
+  border-image-source: var(--k-box-2);
+}
+
+/* The tone rail is a short chalk stroke. */
+html[data-signature="chalk"] :is(.course, .overall)::before {
+  width: 3px;
+  border-radius: 2px;
+  opacity: 0.9;
+  -webkit-mask: var(--k-edge);
+  mask: var(--k-edge);
+}
+
+/* The selected half of a switch is underlined, not filled. */
+html[data-signature="chalk"] .goal button[aria-checked="true"] {
+  color: var(--k-yellow);
+  background: var(--k-under) center bottom 3px / 70% 6px no-repeat;
+  box-shadow: none;
+}
+
+/* Meters are hatched in, stroke by stroke, along a chalk line. */
+html[data-signature="chalk"] .meter {
+  height: 7px;
+  background: linear-gradient(rgb(238 240 230 / 30%), rgb(238 240 230 / 30%)) left center / 100% 1.5px no-repeat;
+}
+
+html[data-signature="chalk"] .meter-fill {
+  border-radius: 1px;
+  -webkit-mask-image: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.6px), var(--k-edge);
+  -webkit-mask-composite: source-in;
+  mask-image: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.6px), var(--k-edge);
+  mask-composite: intersect;
+}
+
+html[data-signature="chalk"] .mk-sem-bar {
+  box-shadow: none;
+  -webkit-mask: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.4px);
+  mask: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.4px);
+}
+
+/* ---- yellow chalk where you act ---- */
+
+html[data-signature="chalk"] .open-link {
+  border: 0;
+  border-radius: 4px;
+  transform: rotate(-0.6deg);
+  -webkit-mask: var(--k-edge);
+  mask: var(--k-edge);
+}
+
+html[data-signature="chalk"] .lms-open-link {
+  border: 1px solid transparent;
+  border-image: var(--k-box-2) 10 / 10px / 0 stretch;
+  color: var(--ink);
+  background: transparent;
+  transform: rotate(0.5deg);
+  -webkit-mask: none;
+  mask: none;
+}
+
+html[data-signature="chalk"] .lms-open-link:hover {
+  background: rgb(238 240 230 / 6%);
+}
+
+/* ---- the wet-wiped patch ----
+   The hero cards sit where the board was just wiped: darker, the dust gone,
+   the mark's slashes chalked faintly behind the figure. */
+
+html[data-signature="chalk"] .fc-hero {
+  border-radius: 6px;
+  background:
+    radial-gradient(120% 90% at 30% 20%, rgb(255 255 255 / 3.5%), transparent 60%),
+    var(--brand-bg);
+  box-shadow: inset 0 0 0 1px rgb(238 240 230 / 10%), inset 0 0 18px rgb(0 0 0 / 35%);
+}
+
+html[data-signature="chalk"] .fc-hero::before {
+  top: -14px;
+  right: 10px;
+  color: var(--k-chalk);
+  font-family: var(--k-hand);
+  font-weight: 700;
+  letter-spacing: -14px;
+  opacity: 0.08;
+}
+
+/* Fields are slate too, ruled in chalk. */
+html[data-signature="chalk"] :is(input[type="text"], input[type="password"], .settings-select, .gpa-grade) {
+  border-color: rgb(238 240 230 / 26%);
+  background: rgb(0 0 0 / 16%);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The figures are written on as the card appears (not the calculator's,
+     which changes with every keystroke). */
+  html[data-signature="chalk"] .fc-hero:not(.gpa-hero) .fc-big {
+    animation: k-write 420ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+
+  @keyframes k-write {
+    from {
+      clip-path: inset(0 100% 0 0);
+    }
+
+    to {
+      clip-path: inset(0 0 0 0);
+    }
+  }
+}
+
+/* ---- its card in the theme picker, whatever theme is on ---- */
+
+.theme-card[data-signature="chalk"] .theme-preview {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='d'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .93  0 0 0 0 .95  0 0 0 0 .9  2.6 0 0 0 -1.45'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23d)'/%3E%3C/svg%3E"),
+    radial-gradient(60% 40% at 70% 30%, rgb(238 240 230 / 7%), transparent 70%),
+    #233129;
+  box-shadow: inset 0 0 0 4px #432c1d, inset 0 0 0 5px rgb(0 0 0 / 35%);
+}
+
+.theme-card[data-signature="chalk"] .theme-preview-mark {
+  font-family: "Kalam", "Chalkboard SE", "Segoe Print", cursive;
+  font-weight: 700;
+}
+
+.theme-card[data-signature="chalk"] .theme-preview-card {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgb(238 240 230 / 40%);
+}
+
+.theme-card[data-signature="chalk"] .theme-preview-meter span {
+  background: repeating-linear-gradient(118deg, #9fe0a8 0 1.5px, transparent 1.5px 3px);
+}

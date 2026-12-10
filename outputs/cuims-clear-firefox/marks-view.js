@@ -42,7 +42,7 @@
         <div class="fc-hero-figure">
           <p class="fc-eyebrow">Average so far</p>
           <p class="fc-big">${esc(M.formatPercent(average))}${average == null ? "" : '<span class="fc-unit">%</span>'}</p>
-          <p class="fc-range">${counted ? `${esc(plural(counted, "subject"))}, weighted like CU` : "Nothing to average yet"}</p>
+          <p class="fc-range">${counted ? `${esc(plural(counted, "subject"))}, ${esc(weighedBy(summary))}` : "Nothing to average yet"}</p>
         </div>
         ${raw.max > 0 ? `<div class="fc-verdict mk-raw">
           <span class="mk-raw-label">Raw total</span>
@@ -64,13 +64,31 @@
     </label>`;
   }
 
+  // "weighted like CU", or by the courses' own lecture plans.
+  function weighedBy(summary) {
+    const counted = summary.subjects.filter((subject) => subject.counts);
+    const planned = counted.filter((subject) => subject.scheme === "plan").length;
+    if (!planned) return "weighted like CU";
+    return planned === counted.length ? "weighted by their lecture plans" : `${planned} weighted by their lecture plans, the rest like CU`;
+  }
+
   function kindRows(subject) {
     return subject.kinds
-      .map((kind) => `<li><span>${esc(kind.label)}</span><span class="mk-kind-marks">${esc(M.round2(kind.got))}/${esc(M.round2(kind.max))}</span><span class="mk-kind-share">${esc(M.round2(kind.points))} of ${esc(M.round2(kind.weight))}</span></li>`)
+      .map((kind) => `<li><span>${esc(kind.label)}${kind.guessed ? '<span class="mk-guess" title="Not in CU\'s scheme: counted at its maximum"> *</span>' : ""}</span><span class="mk-kind-marks">${esc(M.round2(kind.got))}/${esc(M.round2(kind.max))}</span><span class="mk-kind-share">${esc(M.round2(kind.points))} of ${esc(M.round2(kind.weight))}</span></li>`)
       .join("");
   }
 
-  function subjectRow(subject) {
+  // "End term (out of 60): 40 total needs 12 · 60 needs 32 · …". Totals,
+  // not grades: CU grades relatively.
+  function endTermLine(subject) {
+    const plan = subject.counts ? M.endTermNeeds(subject) : null;
+    if (!plan) return "";
+    const parts = plan.targets.map((entry) => `${entry.total} ${entry.reach ? (entry.need ? `needs ${entry.need}` : "already there") : "out of reach"}`);
+    return `<p class="mk-end"><span>End term, out of ${plan.external}:</span> ${esc(`for a total of ${parts.join(" · ")}`)}<br><span class="mk-end-note">If the rest of the internals go like these (${esc(M.round2(plan.internal))} of ${plan.internalMax}). Totals out of 100, not grades: CU grades relatively.</span></p>`;
+  }
+
+  // `current`: the session still running, where the end-term is ahead.
+  function subjectRow(subject, current = false) {
     const band = subject.counts ? M.band(subject.percent) : "";
     const tone = TONE[band] || "none";
     const figure = subject.grade && !subject.items.length ? subject.grade : subject.percent == null ? "—" : `${M.formatPercent(subject.percent)}%`;
@@ -80,7 +98,7 @@
       : `<span class="line mk-quiet">${esc(LEFT_OUT[subject.reason] || "")}</span>`;
     const out = !subject.counts && subject.items.length ? `<p class="course-line mk-out">${esc(LEFT_OUT[subject.reason])}</p>` : "";
     const detail = subject.kinds.length
-      ? `<details class="mk-kinds" data-keep="${esc(subject.code || subject.title)}"><summary>How it adds up</summary><ul>${kindRows(subject)}</ul><p class="mk-kinds-raw">As listed on CUIMS: ${esc(M.round2(subject.raw.got))} of ${esc(M.round2(subject.raw.max))}</p></details>`
+      ? `<details class="mk-kinds" data-keep="${esc(subject.code || subject.title)}"><summary>How it adds up</summary><ul>${kindRows(subject)}</ul><p class="mk-kinds-raw">As listed on CUIMS: ${esc(M.round2(subject.raw.got))} of ${esc(M.round2(subject.raw.max))}</p><p class="mk-scheme">${esc(M.schemeNote(subject))}</p>${current ? endTermLine(subject) : ""}</details>`
       : "";
     return `<li class="course mk-course tone-${tone}${subject.counts ? "" : " is-out"}">
       <div class="course-top">
@@ -109,7 +127,9 @@
   }
 
   // `saved` is attendanceExamMarks; `state` carries the refresh state, the
-  // chosen session and the Aptitude & Soft Skills switch.
+  // chosen session and the Aptitude & Soft Skills switch, and `result`
+  // (attendanceResult) for the line that leads to the GPA calculator
+  // (gpa-view.js, loaded after this file).
   function renderMarks(saved, state = {}) {
     const now = state.now || new Date();
     const entries = sessionsOf(saved);
@@ -120,15 +140,17 @@
         ${api.refreshButton(state, "save-button", "Fetch marks", "data-marks-refresh")}
         ${state.waiting && !state.working && !state.error ? `<p class="attendance-info" role="status">Marks View loads a minute after your last CUIMS page. Try again shortly.</p>` : ""}
         ${api.refreshMessage(state)}
-      </div>`;
+      </div>
+      ${api.gpaTeaser(state.result)}`;
     }
-    const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false });
+    const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false, plans: state.plans });
     return `${toolbar(entry, state, now)}
       ${sessionSwitch(entries, entry.value)}
       ${summary.subjects.length ? hero(summary, entry) : ""}
+      ${api.gpaTeaser(state.result)}
       ${skillsSwitch(summary, state.includeSkills !== false)}
       ${summary.subjects.length
-        ? `<ul class="course-list" aria-label="Subjects">${summary.subjects.map(subjectRow).join("")}</ul>`
+        ? `<ul class="course-list" aria-label="Subjects">${summary.subjects.map((subject) => subjectRow(subject, entry.value === String(saved.current))).join("")}</ul>`
         : `<p class="attendance-info">CUIMS has no marks in this session yet.</p>`}
       <p class="attendance-foot">Weighted the way CU counts internal marks: each kind of assessment (MSTs, assignments, surprise tests, experiments) has a fixed share, and repeats split it. A theory course comes out exactly as CU's internal 40. The raw total is every listed mark summed, which CU does not use. ABSENT counts as zero.</p>`;
   }

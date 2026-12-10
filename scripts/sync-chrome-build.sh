@@ -23,14 +23,17 @@ if ! grep -q '"captcha-solver.js"' "$CH/manifest.json" \
   exit 1
 fi
 
-for f in captcha-glyphs.js captcha-solver.js content.js popup.html popup.js popup.css \
+for f in captcha-glyphs.js captcha-solver.js content.js popup.html popup.js popup-updates.js popup-themes.js popup.css \
   attendance-parse.js academic-calendar.js attendance-model.js attendance-client.js attendance-daemon.js attendance-view.js attendance-bg.js keep-awake.js \
   lms-model.js lms.js lms.css lms-launch.js lms-boot.js lms-open.js lms-open-wrap.js themes.js theme-boot.js theme-bg.js cuims-theme.js \
-  cuims-tidy.js cuims-tidy.css marks-model.js marks-view.js duty-leave.js rate-nudge.js forecast-model.js forecast-view.js \
-  update-check.js update-bg.js update-bar.js \
-  ledger.js proxy-run.js celebrate.js celebrate.css celebrate-bg.js calendar-export.js wrapped.js founders.css founders-cuims.css founders-lms.css; do
+  cuims-tidy.js cuims-tidy.css marks-model.js marks-view.js gpa-view.js duty-leave.js medical-leave.js lecture-plan.js my-courses.js notices.js insights-model.js insights-view.js deadlines-model.js deadlines-view.js deadlines-bg.js deadlines-tab.js rate-nudge.js forecast-model.js forecast-view.js \
+  update-check.js update-bg.js badge-bg.js update-bar.js \
+  ledger.js proxy-run.js celebrate.js celebrate.css celebrate-bg.js calendar-export.js wrapped.js founders.css founders-cuims.css founders-lms.css chalk.css chalk-cuims.css chalk-lms.css; do
   cp "$FF/$f" "$CH/$f"
 done
+
+mkdir -p "$CH/fonts"
+cp "$FF/fonts/kalam-regular.woff2" "$FF/fonts/kalam-bold.woff2" "$FF/fonts/OFL-Kalam.txt" "$CH/fonts/"
 
 mkdir -p "$CH/icons"
 cp "$FF/icons/icon.svg" "$CH/icons/icon.svg"

@@ -14,7 +14,7 @@ It signs you in, reads the captcha on your device, shows attendance, marks and a
 [![Firefox Add-ons rating](https://img.shields.io/amo/rating/cuims-clear?color=527f17)](https://addons.mozilla.org/firefox/addon/cuims-clear/)
 <br>
 ![captcha](https://img.shields.io/badge/captcha-530%2F530_read_on--device-527f17)
-![tests](https://img.shields.io/badge/tests-383_passing-527f17)
+![tests](https://img.shields.io/badge/tests-453_passing-527f17)
 ![remote code](https://img.shields.io/badge/remote_code-none-44463f)
 ![analytics](https://img.shields.io/badge/analytics-none-44463f)
 ![manifest](https://img.shields.io/badge/manifest-V3-44463f)
@@ -50,7 +50,7 @@ The LMS lists every subject twice, once for the shared syllabus and once for you
 | **Firefox Add-ons** | **5.0★** from 3 ratings |
 | **October 2026** (Developer Dashboard export) | **255 installs** · weekly users **13 → 206** at the peak (Oct 27–28) · **198** on Oct 30 |
 | **Captcha solver** | **530 / 530** real CUIMS captchas read exactly, case included · never confidently wrong |
-| **Test suite** | **383 passing**, 0 failing · plus real-browser runs in Chrome and Firefox |
+| **Test suite** | **453 passing**, 0 failing · including real-browser runs in Chrome and Firefox |
 | **What it asks for** | 2 permissions, 2 hosts (`students.cuchd.in`, `lms.cuchd.in`) · no remote code · no analytics |
 
 <picture>
@@ -68,19 +68,21 @@ The LMS lists every subject twice, once for the shared syllabus and once for you
 | **Open CUIMS** | Fills your UID, presses Next, fills your password, **reads the captcha on your device** and presses Login. It makes at most three attempts, then hands Login back to you. It skips the promo landing page. | CUIMS login |
 | **Open the popup** | **Attendance**: overall and per subject, how many classes you can miss at *75% each + 90% overall* (or *90% every subject*), pending and approved leave and what approval would do, and today's classes with times. | Attendance tab |
 | **Wonder how the semester ends** | **Forecast**: where each subject and the overall figure land by the last teaching day at your recent pace, a likely range, the chance of clearing your goal, and a planner that shows what skipping a particular class does. | Forecast tab |
-| **Check your marks** | **Marks** weighted the way CU counts internal marks, so the percentage matches CU's, with the raw total shown beside it. One switch decides whether Aptitude & Soft Skills count. | Marks tab · Marks View |
+| **Check your marks** | **Marks** weighted the way CU counts internal marks, so the percentage matches CU's, with the raw total shown beside it, and what each end-term needs for a total of 40, 60, 75 or 90. One switch decides whether Aptitude & Soft Skills count. | Marks tab · Marks View |
+| **Wait for results** | A **GPA calculator**: your CGPA and every semester's SGPA from CUIMS's Result, this semester's subjects with their credits (read from each course's lecture plan on My Courses) and the grade you expect, the SGPA that makes, the CGPA it leaves, and the SGPA a target CGPA needs. Works with typed SGPAs too, without an account. | Marks tab → GPA calculator |
+| **Have work due** | **Due**: every LMS assignment and quiz deadline, overdue, today, tomorrow, this week and later, from the LMS's own calendar, with **Add to calendar**. Never signs into the LMS by itself. | Due tab |
 | **File duty leave** | Opens Duty Leave straight on External. A **File duty leave** card ticks the classes you were marked absent in, then fills CUIMS's form in the order CUIMS requires. **You** write the reason, attach the proof and press Save. | Duty Leave page |
 | **Get interrupted** | **Quiet mode** hides promotional event dialogs and feedback nags. Dialogs you open yourself, and CUIMS's online tests, are left alone. | All of CUIMS |
 | **Open the LMS** | Signs in through the university's own CU LMS control without showing CUIMS. The LMS then shows **every subject once**, with *Syllabus & Materials* and *Semester Work* side by side for every batch and section. *Original view* is one click away. | `lms.cuchd.in` |
 | **Look at your timetable** | My Time Table, Datesheet and Marks View, redrawn: what's on now and next with a countdown, back-to-back periods merged, holidays marked, exams as tickets counting down. **Add to calendar** builds an `.ics` on your device for Google, Apple or Outlook. | CUIMS pages |
-| **Make it yours** | **22 themes**, most of them ports from [Omarchy](https://omarchy.org) (Tokyo Night, Catppuccin, Gruvbox, Rosé Pine, Kanagawa, Nord…). Each one restyles the popup, the LMS, CUIMS itself and the toolbar icon together. | Theme tab |
+| **Make it yours** | **23 themes**, most of them ports from [Omarchy](https://omarchy.org) (Tokyo Night, Catppuccin, Gruvbox, Rosé Pine, Kanagawa, Nord…), and **Last Bench**, a chalkboard for exam season: slate, chalk lettering, a wooden frame. Each one restyles the popup, the LMS, CUIMS itself and the toolbar icon together. | Theme tab |
 | **Finish the semester** | The **1.0 tab**: a thermal receipt of your semester, every class day as a grid, *Semester Wrapped* story cards, a time capsule sealed until the last day of classes, and *Proxy Run*, a runner game whose obstacles are captcha glyphs. | 1.0 tab |
 
 <p align="center"><img alt="The LMS course directory redrawn by CUIMS Clear: every subject once, with Syllabus & Materials and Semester Work buttons side by side, a search field, and an Original view escape." src="store/screenshots/03-lms.png" width="880"></p>
 
 <p align="center"><img alt="The Attendance tab in eight themes: CUIMS Clear, Catppuccin Latte, Rosé Pine, Flexoki Light, Tokyo Night, Gruvbox, Osaka Jade and Retro-82." src="docs/img/themes.png" width="900"></p>
 
-<sub>Eight of the 22 themes. The test suite checks every theme's text colours for contrast, and one switch leaves CUIMS's own pages untouched.</sub>
+<sub>Eight of the 23 themes. The test suite checks every theme's text colours for contrast, and one switch leaves CUIMS's own pages untouched.</sub>
 
 ### The Founding 100
 
@@ -213,7 +215,7 @@ git clone https://github.com/Arshgill01/cuims-clear.git && cd cuims-clear
 
 ```bash
 npm ci
-npm test                       # every tests/*.test.mjs: 383 pass, real-browser tests skip
+npm test                       # every tests/*.test.mjs: unit tests pass, real-browser tests skip unless CHROME_BIN/FIREFOX_BIN are set
 npm run sync                   # copy the shared Firefox source into the Chrome build
 sh scripts/package.sh          # sync, test, check version parity, zip both builds into outputs/dist
 ```
@@ -250,6 +252,7 @@ Browser tests serve anonymised fixtures at real CUIMS URLs through request inter
 
 | Version | Date | |
 |---|---|---|
+| **1.2.0** | Dec 2026 | GPA calculator and grades from CUIMS's Result, a Due tab for LMS deadlines, the Last Bench chalkboard theme, attendance cards, CI on every PR |
 | **1.1.0** | Nov 1, 2026 | Marks weighted like CU, a Marks tab, one-button duty leave |
 | **1.0.0** | Oct 17, 2026 | Out of beta at 100 Chrome users: the 1.0 tab, redrawn CUIMS pages, calendar export, founders' themes |
 | 0.10.x | Oct 9–16, 2026 | CUIMS read only on request, rate-limit hardening, CU's academic calendar, update notices |

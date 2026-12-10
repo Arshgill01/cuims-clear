@@ -129,7 +129,7 @@ function popup({ rateNudge, snapshot, status = null, view = "attendance" }) {
     },
   });
   vm.runInContext(read("firefox", "rate-nudge.js"), context);
-  vm.runInContext(read("firefox", "popup.js"), context);
+  for (const name of ["popup-updates.js", "popup-themes.js", "popup.js"]) vm.runInContext(read("firefox", name), context);
   return { element, links, names, store, moves, timers, button, tabs: (name) => element(`#tab-${name}`),
     update(values) {
       Object.assign(store, values);

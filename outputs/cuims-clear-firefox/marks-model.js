@@ -15,6 +15,12 @@
 // share, over the kinds held so far. For a theory course that is exactly
 // CU's internal: assignment 10, surprise test 4, quiz 4, MSTs 20,
 // attendance 2.
+//
+// Better still is the course's own scheme: each lecture plan (CUIMS's My
+// Courses page) lists every assessment with its maximum and the marks it is
+// weighted to, and CUIMS's Marks View names its rows the same way. Where a
+// course's plan is known, adds up to 100 and has a weight for every row
+// posted, each row counts at its own weight; otherwise the shares above.
 
 (function (root) {
   const api = root.CuimsMarks || (root.CuimsMarks = {});
@@ -74,32 +80,94 @@
     return { key: `other:${stem.toLowerCase()}`, label: stem };
   }
 
-  // A subject's kinds, each with its pooled marks and its share.
-  function kindsOf(items) {
+  // A subject's kinds, each with its pooled marks and its share. With
+  // `weights` (one per item, from the course's plan) a kind's share is its
+  // rows' weights, and each row counts at its own.
+  function kindsOf(items, weights = null) {
     const groups = new Map();
-    for (const item of items) {
+    items.forEach((item, index) => {
       const kind = kindOf(item.name);
       let group = groups.get(kind.key);
       if (!group) {
-        group = { key: kind.key, label: kind.label, fixed: kind.weight ?? null, got: 0, max: 0, sitting: 0, items: [] };
+        group = { key: kind.key, label: kind.label, fixed: kind.weight ?? null, got: 0, max: 0, sitting: 0, planned: 0, planPoints: 0, items: [] };
         groups.set(kind.key, group);
       }
       group.got += item.got;
       group.max += item.max;
       group.sitting = Math.max(group.sitting, item.max);
+      if (weights) {
+        group.planned += weights[index];
+        group.planPoints += (item.got / item.max) * weights[index];
+      }
       group.items.push(item);
-    }
-    return [...groups.values()].map(({ fixed, sitting, ...group }) => {
-      const weight = fixed ?? sitting;
-      return { ...group, weight, percent: (group.got / group.max) * 100, points: (group.got / group.max) * weight };
     });
+    return [...groups.values()].map(({ fixed, sitting, planned, planPoints, ...group }) => {
+      const percent = (group.got / group.max) * 100;
+      if (weights) return { ...group, weight: planned, guessed: false, percent, points: planPoints };
+      const weight = fixed ?? sitting;
+      // A kind CU's scheme does not name: its share is a guess (its maximum).
+      const guessed = group.key.startsWith("other:");
+      return { ...group, weight, guessed, percent, points: (group.got / group.max) * weight };
+    });
+  }
+
+  // ---- a course's own scheme, from its lecture plan ----
+
+  const nameKey = (value) => clean(value).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const codeKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  // The end-term part of a plan: "External Theory", "External Viva / Voce",
+  // "End Term Hybrid Theory", "Practical Evaluations". Mid-terms are not.
+  const EXTERNAL = /^external\b|\bend[\s-]*(?:term|sem)|practical\s*evaluation|\bviva\b/i;
+
+  // A plan's assessments split into the internal ones (what Marks View
+  // posts) and the end term, or null when the plan does not add up to 100
+  // (a table cut short, or misread).
+  function planScheme(plan) {
+    const exams = (plan?.exams || []).filter((exam) => exam && clean(exam.name) && exam.max > 0 && Number.isFinite(exam.weighted) && exam.weighted >= 0);
+    const sum = (list) => list.reduce((total, exam) => total + exam.weighted, 0);
+    if (!exams.length || Math.abs(sum(exams) - 100) > 0.5) return null;
+    const internal = exams.filter((exam) => !EXTERNAL.test(exam.name));
+    const external = exams.filter((exam) => EXTERNAL.test(exam.name));
+    return { internal, external, internalMax: sum(internal), externalMax: sum(external) };
+  }
+
+  // Each posted row's weight under the plan: the assessment of the same
+  // name, else the one weight the plan gives every assessment of its kind
+  // and maximum ("Experiment-9" when the plan lists experiments at 4.5).
+  // Null when any row has none: the course then keeps CU's shares.
+  function planWeights(items, scheme) {
+    if (!scheme || !items.length) return null;
+    const byName = new Map(scheme.internal.map((exam) => [nameKey(exam.name), exam]));
+    const weights = [];
+    for (const item of items) {
+      let exam = byName.get(nameKey(item.name));
+      if (!exam) {
+        const kind = kindOf(item.name).key;
+        const like = scheme.internal.filter((entry) => kindOf(entry.name).key === kind && entry.max === item.max);
+        if (like.length && like.every((entry) => entry.weighted === like[0].weighted)) exam = like[0];
+      }
+      if (!exam) return null;
+      weights.push(exam.weighted);
+    }
+    return weights;
+  }
+
+  // The plan for a subject: given directly, or looked up by course code in
+  // My Courses' list ({ KEY: { plan } }).
+  function planFor(subject, options) {
+    if (options.plan) return options.plan;
+    const course = options.plans?.[codeKey(subject?.code)];
+    return course?.plan || null;
   }
 
   // A subject read for display and averaging. `counts` says whether it goes
   // into the average; `reason` says why not.
   function scoreSubject(subject, options = {}) {
     const items = (subject.items || []).filter((item) => item && item.max > 0 && Number.isFinite(item.got));
-    const kinds = kindsOf(items);
+    const known = planFor(subject, options);
+    const scheme = planScheme(known);
+    const weights = planWeights(items, scheme);
+    const kinds = kindsOf(items, weights);
     const outOf = kinds.reduce((sum, kind) => sum + kind.weight, 0);
     const points = kinds.reduce((sum, kind) => sum + kind.points, 0);
     const raw = { got: items.reduce((sum, item) => sum + item.got, 0), max: items.reduce((sum, item) => sum + item.max, 0) };
@@ -120,6 +188,11 @@
       percent: outOf > 0 ? (points / outOf) * 100 : null,
       raw: { ...raw, percent: raw.max > 0 ? (raw.got / raw.max) * 100 : null },
       absent: items.filter((item) => item.absent).length,
+      // "plan" when the course's own lecture plan weighs it, else "cu".
+      scheme: weights ? "plan" : "cu",
+      plan: weights ? scheme : null,
+      // A plan was read for the course (used or not).
+      planKnown: Boolean(known),
       counts: !reason,
       reason,
     };
@@ -200,6 +273,248 @@
     return { sessions, session, subjects };
   }
 
+  // ---- course type and the end-term exam ----
+
+  // CU's split of a course's 100 marks (System of Evaluation): theory is 40
+  // internal and 60 in the end-term exam, practical 60 and 40. A course with
+  // both MSTs and experiments (hybrid) has no single split, so it gets none.
+  const SPLITS = { theory: { internal: 40, external: 60 }, practical: { internal: 60, external: 40 } };
+
+  function courseType(subject) {
+    // Aptitude and soft skills have quizzes and assignments too, but not a
+    // theory course's split.
+    if (isSkillCourse(subject)) return "skills";
+    const keys = new Set(kindsOf((subject?.items || []).filter((item) => item && item.max > 0)).map((kind) => kind.key));
+    const theory = ["mst", "surprise", "quiz", "assignment"].some((key) => keys.has(key));
+    const practical = ["experiment", "lab-test"].some((key) => keys.has(key));
+    if (theory && practical) return "hybrid";
+    if (practical) return "practical";
+    if (theory) return "theory";
+    return "";
+  }
+
+  // One line on how a subject's figure is made, for its "How it adds up".
+  const SCHEME_NOTES = {
+    theory: "Theory: CU's internal 40 (assignment 10, surprise test 4, quiz 4, MSTs 20, attendance 2), out of the kinds held so far. The end-term exam is the other 60.",
+    practical: "Practical: experiments share 40, lab tests and the rest count at their own maximum. The end-term practical is the other 40.",
+    hybrid: "Theory and lab in one course: each kind at its CU share, or its own maximum where CU's scheme has none. CU publishes no single split for these, so no end-term figure.",
+    skills: "Aptitude / Soft Skills: each kind counts at its own maximum. Whether it counts towards your result depends on your programme (the switch above).",
+  };
+
+  function schemeNote(subject) {
+    const score = subject?.kinds ? subject : scoreSubject(subject);
+    if (score.plan) {
+      // The plan's internal assessments by kind: "Assignments 6 · MSTs 10 …".
+      const parts = kindsOf(score.plan.internal.map((exam) => ({ name: exam.name, max: exam.max, got: 0 })), score.plan.internal.map((exam) => exam.weighted)).map((kind) => `${kind.label} ${round2(kind.weight)}`);
+      const end = score.plan.externalMax > 0 ? ` The end term is the other ${round2(score.plan.externalMax)}.` : "";
+      return `From this course's lecture plan: internal ${round2(score.plan.internalMax)} (${parts.join(" · ")}), out of the assessments held so far.${end}`;
+    }
+    const type = courseType(subject);
+    const guessed = score.kinds.filter((kind) => kind.guessed).map((kind) => kind.label);
+    const base = SCHEME_NOTES[type] || "Each kind counts at its own maximum.";
+    const own = !score.code ? "" : score.planKnown ? " Its lecture plan doesn't give a weight for every assessment here, so these shares instead." : " Read the lecture plans on CUIMS's My Courses page for this course's own weights.";
+    return `${base}${guessed.length ? ` Not in CU's scheme, so counted at its maximum: ${guessed.join(", ")}.` : ""}${own}`;
+  }
+
+  // What the end-term exam needs for a course total of each target, if the
+  // rest of the internal marks go as they have so far (the internal is the
+  // subject's weighted percentage of its internal share). `null` when the
+  // split is unknown; per target, `need` is marks out of the exam's maximum,
+  // 0 when the internal alone gets there, and `reach` false when even full
+  // marks would not.
+  function endTermNeeds(subject, targets = [40, 60, 75, 90]) {
+    const score = subject?.kinds ? subject : scoreSubject(subject);
+    // The course's own plan, when it names an end term; else CU's split.
+    const split = score.plan?.externalMax > 0 ? { internal: score.plan.internalMax, external: score.plan.externalMax } : SPLITS[courseType(subject)];
+    if (!split || score.percent == null) return null;
+    const internal = (score.percent / 100) * split.internal;
+    return {
+      type: courseType(subject),
+      scheme: score.plan?.externalMax > 0 ? "plan" : "cu",
+      internalMax: split.internal,
+      external: split.external,
+      internal,
+      targets: targets.map((total) => {
+        const need = Math.max(0, Math.ceil(total - internal - 1e-9));
+        return { total, need, reach: need <= split.external };
+      }),
+    };
+  }
+
+  // ---- Result (result.aspx): grades, SGPA and CGPA ----
+
+  // CU's ten-point letters. Checked against a real transcript: every
+  // semester's SGPA and the CGPA come out exactly with these.
+  const GRADE_POINTS = { O: 10, "A+": 10, A: 9, "B+": 8, B: 7, "C+": 6, C: 5, D: 4, P: 4, F: 0 };
+
+  function gradePoints(grade) {
+    const key = clean(grade).toUpperCase();
+    return key in GRADE_POINTS ? GRADE_POINTS[key] : null;
+  }
+
+  // Each semester block: "Semester : 4  SGPA : 7.74", then a table of
+  // subject code, name, credits and grade. CGPA sits above them.
+  function parseResultPage(html) {
+    const source = String(html || "");
+    const cgpa = number(text(source.match(/id="[^"]*_lblCGPA"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
+    const semesters = [];
+    for (const part of source.split(/id="[^"]*dlResult_div_sticky_\d+"/i).slice(1)) {
+      const sem = number(text(part.match(/_lblSem_\d+"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
+      const sgpa = number(part.match(/SGPA\s*:\s*([\d.]+)/i)?.[1] || "");
+      const courses = [];
+      for (const [, row] of part.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+        const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => text(cell[1]));
+        if (cells.length < 4) continue;
+        const credits = number(cells[2]);
+        if (credits == null) continue;
+        courses.push({ code: cells[0].toUpperCase(), title: cells[1], credits, grade: cells[3] });
+      }
+      if (sem != null || courses.length) semesters.push({ sem, sgpa, courses });
+    }
+    return { cgpa, semesters: semesters.sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0)) };
+  }
+
+  // Credits that carry a grade point ("Qualified" and the like do not).
+  function gradedCredits(courses) {
+    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+  }
+
+  function pointsOf(courses) {
+    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) ?? 0) * (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+  }
+
+  // The SGPA this semester needs for each target CGPA, over `credits` this
+  // semester (by default the last semester's). Answers the CGPA CUIMS
+  // states (or the one the grades give), the credits counted so far, and
+  // per target the SGPA needed and whether 10 can reach it.
+  function cgpaPlan(result, { credits = 0, targets = [] } = {}) {
+    const semesters = result?.semesters || [];
+    const done = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
+    if (!(done > 0)) return null;
+    const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / done;
+    const cgpa = result.cgpa ?? computed;
+    const last = semesters.at(-1);
+    const now = credits > 0 ? credits : gradedCredits(last?.courses);
+    if (!(now > 0)) return null;
+    const step = (value) => Math.round(value * 100) / 100;
+    const wanted = targets.length ? targets : [cgpa, ...[0.1, 0.25, 0.5].map((up) => step(cgpa + up))].filter((value, index, all) => value <= 10 && all.indexOf(value) === index);
+    return {
+      cgpa,
+      computed,
+      credits: done,
+      now,
+      basis: credits > 0 ? "given" : `semester ${last?.sem ?? ""}`.trim(),
+      targets: wanted.map((target) => {
+        const sgpa = (target * (done + now) - cgpa * done) / now;
+        return { target, sgpa: Math.max(0, sgpa), reach: sgpa <= 10 + 1e-9 };
+      }),
+    };
+  }
+
+  // ---- GPA calculator ----
+
+  // The letters the calculator offers, best first. "O" and "P" stay readable
+  // in a Result, but CU's scale as students know it is these eight.
+  const GRADE_SCALE = ["A+", "A", "B+", "B", "C+", "C", "D", "F"];
+
+  // A typed field: "4", " 3.5 " -> a number; "", "4.", "x" -> null.
+  function typed(value) {
+    const raw = String(value ?? "").trim();
+    if (!/^\d+(?:\.\d+)?$/.test(raw)) return null;
+    return Number(raw);
+  }
+
+  // One semester from rows of { credits, grade } as typed. A row counts once
+  // it has credits above zero and a letter; F counts at zero. `typedCredits`
+  // is every credit typed (graded or not), which is what a target plans over.
+  function sgpaOf(rows) {
+    let credits = 0;
+    let points = 0;
+    let counted = 0;
+    let partial = 0;
+    let typedCredits = 0;
+    for (const row of rows || []) {
+      const value = typed(row?.credits);
+      const valid = value != null && value > 0 && value <= 40;
+      const point = gradePoints(row?.grade);
+      if (valid) typedCredits += value;
+      if (valid && point != null) {
+        credits += value;
+        points += value * point;
+        counted += 1;
+      } else if (valid || point != null) partial += 1;
+    }
+    return { sgpa: credits > 0 ? points / credits : null, credits, points, counted, partial, typedCredits };
+  }
+
+  // What came before this semester: CUIMS's Result when it has graded
+  // credits (its stated CGPA wins over the grades, like cgpaPlan), or the
+  // semesters the student typed as { sgpa, credits }.
+  function pastOf(result, manual = []) {
+    const semesters = result?.semesters || [];
+    const credits = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
+    if (credits > 0) {
+      const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / credits;
+      const cgpa = result.cgpa ?? computed;
+      return {
+        source: "cuims",
+        credits,
+        points: cgpa * credits,
+        cgpa,
+        semesters: semesters
+          .filter((semester) => gradedCredits(semester.courses) > 0)
+          .map((semester) => ({ sem: semester.sem, sgpa: semester.sgpa ?? pointsOf(semester.courses) / gradedCredits(semester.courses), credits: gradedCredits(semester.courses) })),
+      };
+    }
+    let total = 0;
+    let points = 0;
+    const kept = [];
+    for (const row of manual || []) {
+      const sgpa = typed(row?.sgpa);
+      const value = typed(row?.credits);
+      if (sgpa == null || sgpa > 10 || value == null || value <= 0 || value > 60) continue;
+      total += value;
+      points += sgpa * value;
+      kept.push({ sgpa, credits: value });
+    }
+    return { source: total > 0 ? "typed" : "none", credits: total, points, cgpa: total > 0 ? points / total : null, semesters: kept };
+  }
+
+  // This semester against what came before: the CGPA it leaves, and the
+  // SGPA a target CGPA needs over every credit typed this semester.
+  function gpaOutlook(past, semester, target) {
+    const after = semester.credits > 0 ? (past.points + semester.points) / (past.credits + semester.credits) : null;
+    const goal = typed(target);
+    let need = null;
+    if (goal != null && goal <= 10 && past.credits > 0 && semester.typedCredits > 0) {
+      const sgpa = (goal * (past.credits + semester.typedCredits) - past.points) / semester.typedCredits;
+      need = { target: goal, sgpa: Math.max(0, sgpa), reach: sgpa <= 10 + 1e-9, over: semester.typedCredits };
+    }
+    return { before: past.cgpa, after, change: after != null && past.cgpa != null ? after - past.cgpa : null, need };
+  }
+
+  // The calculator's first rows: this session's subjects that the Result
+  // has not graded yet, from whichever list (Marks View, the attendance
+  // report) names the most; the first wins a tie.
+  function gpaSeed(result, subjectLists = []) {
+    const key = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    const graded = new Set((result?.semesters || []).flatMap((semester) => (semester.courses || []).map((course) => key(course.code))));
+    let best = [];
+    for (const list of subjectLists) {
+      const seen = new Set();
+      const rows = [];
+      for (const subject of list || []) {
+        const code = key(subject?.code);
+        const title = clean(subject?.title || "");
+        if (!title || (code && (graded.has(code) || seen.has(code)))) continue;
+        if (code) seen.add(code);
+        rows.push({ title, code: String(subject.code || ""), credits: "", grade: "" });
+      }
+      if (rows.length > best.length) best = rows;
+    }
+    return best;
+  }
+
   // "CurrentSession-26271" -> "Current session"
   function sessionName(session) {
     const label = String(session?.label || "");
@@ -223,11 +538,27 @@
   api.readRow = readRow;
   api.kindOf = kindOf;
   api.scoreSubject = scoreSubject;
+  api.planScheme = planScheme;
   api.summarize = summarize;
   api.splitTitle = splitTitle;
   api.parseSessions = parseSessions;
   api.parseMarksPage = parseMarksPage;
   api.sessionName = sessionName;
+  api.courseType = courseType;
+  api.schemeNote = schemeNote;
+  api.endTermNeeds = endTermNeeds;
+  api.SPLITS = SPLITS;
+  api.GRADE_POINTS = GRADE_POINTS;
+  api.gradePoints = gradePoints;
+  api.parseResultPage = parseResultPage;
+  api.gradedCredits = gradedCredits;
+  api.cgpaPlan = cgpaPlan;
+  api.GRADE_SCALE = GRADE_SCALE;
+  api.typedNumber = typed;
+  api.sgpaOf = sgpaOf;
+  api.pastOf = pastOf;
+  api.gpaOutlook = gpaOutlook;
+  api.gpaSeed = gpaSeed;
   api.formatPercent = formatPercent;
   api.round2 = round2;
   api.band = band;

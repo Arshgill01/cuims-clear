@@ -28,7 +28,7 @@ A Firefox Manifest V3 extension for `https://students.cuchd.in/` and
   finish by the last day of classes at your recent pace, the likely range and the chance of
   clearing the goal, how many classes are left to miss, a planner that shows what skipping a
   class today or later in the week does, and which weekdays you miss most;
-- offers twenty-two colour themes (two reserved for pre-1.0 users) (CUIMS Clear plus Tokyo Night, Catppuccin, Gruvbox, Everforest,
+- offers twenty-three colour themes (including Last Bench for exam season, and two reserved for pre-1.0 users) (CUIMS Clear plus Tokyo Night, Catppuccin, Gruvbox, Everforest,
   Kanagawa, Nord, Osaka Jade, Retro-82, Matte Black, Solitude, Ristretto, Ethereal, Lumon,
   Hackerman, Last Horizon, Miasma, Catppuccin Latte, Flexoki Light and Rosé Pine, from Omarchy)
   that restyle the popup, the LMS clear view, CUIMS itself, and the toolbar icon together, with

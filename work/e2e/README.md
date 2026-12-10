@@ -75,6 +75,30 @@ Marks View and Duty Leave, live with the `.env` login in a disposable profile
   for `DL_DATE` (one of the last three days) up to Next Step. Save is never pressed.
   Screenshots land in the ignored `results/live-marks-leave/`; delete them after.
 
+Medical Leave, Result, Date Sheet and LMS deadlines, live with the `.env` login
+(read-only, pages nine seconds apart, a refusal stops the CUIMS part):
+
+- `OUT=/tmp/dir [ONLY=lms] ENV_FILE=../cuims-clear/.env node work/e2e/capture-next.mjs`:
+  saves the menu (link text and paths only), those pages and the LMS calendar service's
+  answer for building fixtures. Raw pages hold personal data (name, UID, photo, reasons):
+  keep `OUT` outside the repository and delete it once fixtures are hand-built.
+
+1.2.0 end to end, live with the `.env` login (one session; its pages and the extension's
+own paced reads count towards CUIMS's limit, so run it at most once a sitting):
+
+- `OUT=/outside/repo ENV_FILE=../cuims-clear/.env node work/e2e/live-1.2.0.mjs`: sign-in,
+  attendance + Marks View + Result through the popup's reads (SGPAs checked against the
+  grades), the GPA pane, the LMS by SSO and the Due tab, then My Time Table's course table.
+  OUT holds personal data (grades, screenshots): delete it afterwards.
+
+Popup screenshots with seeded storage (no portal request: both hosts map to localhost):
+
+- `node work/e2e/next-popup-shots.mjs attendance marks due settings` writes
+  `results/next/<tab>.png`. `SHAPES=1` shows the CUIMS-changed-a-page notice,
+  `SEED='{"key":value}'` adds storage, `OPEN=<selector>` opens `<details>`,
+  `THEME=<id>`, `FIXED=1` keeps the 600px frame, `UA=android WIDTH=390 HEIGHT=844`
+  draws Firefox for Android's whole-tab popup. It also prints the toolbar badge.
+
 Live (a separate debug Chrome on port 9333 with its own profile; you save your
 login in that window's popup once): `load.mjs` loads the Chrome package,
 `record.mjs <log>` records every cuchd.in request and the extension's state,

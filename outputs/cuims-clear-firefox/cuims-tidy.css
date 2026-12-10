@@ -2097,6 +2097,37 @@ html:not(.cc-tidy) .cc-score {
   color: var(--o-muted);
 }
 
+/* My Courses (my-courses.js) reuses the card, above the course table, and
+   marks each course's credits under its type once its plan is read. */
+.cc-mc {
+  margin: 0 0 14px;
+  text-align: left;
+}
+
+.cc-mc-credit {
+  display: block;
+  width: max-content;
+  margin: 4px auto 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--o-good-bg);
+  color: var(--o-good-ink);
+  font-size: 11.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* Medical Leave (medical-leave.js) reuses the card: its rows are a count,
+   the subject and a tag, with nothing to tick. */
+.cc-ml .cc-dl-lecture {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  cursor: default;
+}
+
+.cc-ml .cc-dl-lecture:hover {
+  background: none;
+}
+
 .cc-dl-field {
   display: grid !important;
   gap: 6px;

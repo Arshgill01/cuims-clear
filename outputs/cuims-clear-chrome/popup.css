@@ -72,6 +72,17 @@ body {
   background: var(--canvas);
 }
 
+/* Firefox for Android: the popup is a whole tab (theme-boot.js sets the class). */
+html.is-mobile,
+html.is-mobile body {
+  width: 100%;
+  height: 100%;
+}
+
+html.is-mobile body {
+  height: 100dvh;
+}
+
 .app {
   display: grid;
   height: 100%;
@@ -1206,6 +1217,18 @@ input[role="switch"]:disabled {
   background: var(--tone-low-bg);
 }
 
+/* A class still to come in a subject with no skip left. */
+.chip.is-must {
+  border-color: var(--tone-low-ink);
+  color: var(--tone-low-ink);
+}
+
+.chip-must {
+  font-family: "Avenir Next", Avenir, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 9.5px;
+  font-weight: 750;
+}
+
 /* Goal switch: two rules, one tap. */
 .goal {
   display: grid;
@@ -1303,6 +1326,90 @@ input[role="switch"]:disabled {
   display: inline-block;
   margin-top: 6px;
   text-decoration: none;
+}
+
+.leave .leave-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin-left: -6px;
+}
+
+/* Since you last looked, and absences worth checking (insights-view.js). */
+.insight-list {
+  display: grid;
+  gap: 3px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.insight-list li {
+  padding-left: 7px;
+  border-left: 2px solid var(--line);
+}
+
+.insight-list li.is-good {
+  border-left-color: var(--tone-high-ink);
+}
+
+.insight-list li.is-bad {
+  border-left-color: var(--tone-low-ink);
+}
+
+.insight-list strong {
+  margin-right: 3px;
+  font-weight: 700;
+}
+
+.insight-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.insight-checks summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.insight-checks summary::marker {
+  color: var(--muted);
+}
+
+.insight-checks summary .section-label {
+  margin-right: auto;
+  padding-left: 2px;
+}
+
+.insight-checks .insight-list li {
+  display: grid;
+  border-left-color: var(--warn-line);
+}
+
+.insight-when {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.insight-why {
+  color: var(--muted);
+}
+
+.leave .insight-note {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.insight-checks .text-button {
+  margin: 4px 0 0 -6px;
 }
 
 .tag {
@@ -1695,6 +1802,384 @@ input[role="switch"]:disabled {
   font-size: 18px;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+/* ---- Due: LMS deadlines (deadlines-view.js) ---- */
+.due {
+  padding-top: 12px;
+}
+
+.due-group {
+  margin-bottom: 10px;
+}
+
+.due-list {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.due-item {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.due-item.is-late {
+  border-color: var(--bad-line);
+}
+
+.due-name {
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.due-name:hover {
+  text-decoration: underline;
+}
+
+.due-verb {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.due-when {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.due-when b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.due-item.is-late .due-when b {
+  color: var(--tone-low-ink);
+}
+
+.due-group.is-today .due-when b {
+  color: var(--tone-tight-ink);
+}
+
+.due-meta {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.due-ics {
+  margin: 2px 0 8px -6px;
+}
+
+/* Marks: Internals | GPA calculator. */
+.mk-part {
+  margin-bottom: 10px;
+}
+
+.gpa-teaser {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gpa-teaser b {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-teaser-go {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.gpa-teaser:hover .gpa-teaser-go {
+  color: var(--ink);
+}
+
+.gpa-hero .fc-big {
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-verdict-label {
+  color: var(--h-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.gpa-verdict strong {
+  color: var(--h-accent);
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.gpa-rows {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gpa-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 46px 72px 22px;
+  align-items: center;
+  gap: 4px;
+}
+
+.gpa-head {
+  margin: 0 0 3px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.gpa-head span:nth-child(2),
+.gpa-head span:nth-child(3) {
+  text-align: center;
+}
+
+.gpa-past-row {
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1fr) 22px;
+}
+
+.gpa-row input[type="text"],
+.gpa-aim-row input[type="text"] {
+  height: 30px;
+  padding: 0 7px;
+  border-color: var(--line);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.gpa-row .gpa-num.is-from-plan {
+  border-style: dashed;
+  border-color: var(--good-line);
+}
+
+.leave .gpa-plans .text-button {
+  min-height: 0;
+  margin: 0 2px 0 -6px;
+  font-size: 11px;
+}
+
+.gpa-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gpa-row .gpa-num,
+.gpa-aim-row .gpa-num {
+  padding: 0 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-grade {
+  width: 100%;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: inherit;
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-grade:focus-visible {
+  border-color: var(--focus);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.gpa-remove {
+  width: 22px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.gpa-remove:hover {
+  color: var(--bad-ink);
+  background: var(--bad-bg);
+}
+
+.gpa-remove:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.gpa-card .gpa-add {
+  margin: 5px 0 0 -6px;
+}
+
+.gpa-card .section-head .text-button {
+  margin-right: -6px;
+}
+
+.gpa-sem {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.leave .gpa-note {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.gpa-aim-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.gpa-aim-row input[type="text"] {
+  width: 64px;
+}
+
+.leave .gpa-need {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.leave .gpa-need.is-high { color: var(--good-ink); }
+.leave .gpa-need.is-tight { color: var(--warn-ink); }
+.leave .gpa-need.is-low { color: var(--bad-ink); }
+
+/* Grades: CGPA, SGPA by semester, what this semester needs. */
+.mk-grades .section-head .text-button {
+  margin-right: -6px;
+}
+
+.mk-grades-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 2px 0 6px;
+}
+
+.mk-cgpa {
+  display: grid;
+  margin: 0 !important;
+  line-height: 1.1 !important;
+}
+
+.mk-cgpa span {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.mk-cgpa b {
+  font-size: 26px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.mk-cgpa small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.mk-sems {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 58px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mk-sems li {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  height: 100%;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-sems li span:last-child {
+  color: var(--muted);
+}
+
+.mk-sem-bar {
+  align-self: end;
+  width: 14px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+.mk-grades > .text-button {
+  margin: 4px 0 0 -6px;
+}
+
+.mk-scheme {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.mk-guess {
+  color: var(--muted);
+}
+
+.mk-end {
+  margin: 6px 0 0;
+  line-height: 1.45;
+}
+
+.mk-end > span:first-child {
+  font-weight: 650;
+}
+
+.mk-end-note {
+  color: var(--muted);
+  font-size: 10.5px;
 }
 
 .mk-skills {
