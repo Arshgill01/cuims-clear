@@ -1059,6 +1059,104 @@
     run();
   });
 
+  // ---- Result (result.aspx) ----
+
+  function fmtGpa(value) {
+    return value == null || !Number.isFinite(value) ? "—" : (Math.round(value * 100) / 100).toFixed(2);
+  }
+
+  function resultSummary(parsed, latest) {
+    const wrap = el("section", "cc-res");
+    wrap.dataset.ccOwn = "";
+    wrap.setAttribute("aria-label", `Result summary, semester ${latest.sem}`);
+
+    const hero = el("div", "cc-res-hero");
+    const total = el("div", "cc-res-total");
+    total.append(el("p", "cc-mk-label", `Semester ${latest.sem} · latest`));
+    const big = el("p", "cc-mk-big");
+    big.append(el("b", "", fmtGpa(latest.sgpa)), el("span", "", " SGPA"));
+    const status = latest.allPassed ? "all cleared" : `${latest.failed} to reappear`;
+    total.append(big, el("p", "cc-mk-sub", `${round2(latest.credits)} credits · ${status}`));
+    const cgpaRow = el("p", "cc-mk-alt");
+    const delta = latest.cgpaDelta == null ? `${round2(latest.totalCredits)} credits total` : `${latest.cgpaDelta >= 0 ? "+" : "−"}${Math.abs(Math.round(latest.cgpaDelta * 100) / 100).toFixed(2)} from ${fmtGpa(latest.cgpaBefore)}`;
+    cgpaRow.append(el("span", "", "CGPA"), el("b", "", fmtGpa(latest.cgpa)), el("span", "", delta));
+    total.append(cgpaRow);
+    hero.append(total);
+
+    if (latest.semesters.length > 1) {
+      const side = el("div", "cc-res-side");
+      side.append(el("p", "cc-mk-label", "SGPA by semester"));
+      const bars = el("ol", "cc-res-bars");
+      bars.setAttribute("aria-label", "SGPA by semester");
+      for (const sem of latest.semesters) {
+        const li = el("li", sem.sem === latest.sem ? "is-latest" : "");
+        const bar = el("span", "cc-res-bar");
+        bar.style.height = `${Math.max(10, Math.min(100, (sem.sgpa ?? 0) * 10)).toFixed(0)}%`;
+        li.append(bar, el("b", "", fmtGpa(sem.sgpa)), el("span", "", `S${sem.sem}`));
+        bars.append(li);
+      }
+      side.append(bars);
+      hero.append(side);
+    }
+    wrap.append(hero);
+
+    const plan = marks.cgpaPlan?.(parsed);
+    if (plan?.targets?.length) {
+      const strip = el("div", "cc-res-plan");
+      strip.append(el("p", "cc-res-plan-head", `Next semester CGPA targets (over ~${round2(plan.now)} credits)`));
+      const row = el("ul", "cc-res-targets");
+      plan.targets.forEach((target, index) => {
+        const item = el("li", target.reach ? "" : "is-out");
+        const verb = index === 0 ? "Keep" : "Reach";
+        item.append(
+          el("span", "cc-res-target-goal", `${verb} ${fmtGpa(target.target)}`),
+          el("b", "", target.reach ? `${fmtGpa(target.sgpa)} SGPA` : "Out of reach"),
+        );
+        row.append(item);
+      });
+      strip.append(row);
+      wrap.append(strip);
+    }
+    return wrap;
+  }
+
+  function tidyResult() {
+    if (!/result\.aspx/i.test(location.pathname)) {
+      document.querySelector(".cc-res")?.remove();
+      return;
+    }
+    const grid = document.querySelector('table[id$="_dlResult"]');
+    if (!grid) {
+      document.querySelector(".cc-res")?.remove();
+      return;
+    }
+    const cgpaEl = document.querySelector('span[id$="_lblCGPA"]');
+    const parsed = marks.parseResultPage?.((cgpaEl ? cgpaEl.outerHTML : "") + grid.outerHTML);
+    const latest = marks.latestSemester?.(parsed);
+    if (!latest) {
+      document.querySelector(".cc-res")?.remove();
+      return;
+    }
+    // Style grade cells inside CUIMS's result tables without rewriting text.
+    for (const table of grid.querySelectorAll('table[id*="_Repeater1_"]')) {
+      for (const row of table.querySelectorAll("tbody tr")) {
+        const cells = row.querySelectorAll("td");
+        if (cells.length < 4) continue;
+        const cell = cells[3];
+        const band = marks.gradeBand?.(cell.textContent) || "quiet";
+        cell.classList.add("cc-grade-cell");
+        if (cell.dataset.ccGradeBand !== band) cell.dataset.ccGradeBand = band;
+      }
+    }
+    const signature = JSON.stringify([parsed.cgpa, parsed.semesters]);
+    const shown = grid.previousElementSibling?.classList.contains("cc-res") ? grid.previousElementSibling : document.querySelector(".cc-res");
+    if (shown?.dataset.signature === signature && shown.nextElementSibling === grid) return;
+    const fresh = resultSummary(parsed, latest);
+    fresh.dataset.signature = signature;
+    if (shown) shown.remove();
+    grid.before(fresh);
+  }
+
   // ---- lifecycle ----
 
   let queued = false;
@@ -1077,12 +1175,13 @@
     tidyDetail();
     tidyMarks();
     tidyDatesheet();
+    tidyResult();
   }
 
   // UpdatePanels and CUIMS's own scripts (the attendance table, the marks
   // accordion) build these after load, so look again whenever nodes arrive.
   // Our own insertions are ignored, so this never feeds itself.
-  const ours = (node) => node?.nodeType === 1 && node.closest("[data-cc-own], .cc-tt, .cc-score, .cc-code, .cc-tally, .cc-ds, .cc-mk, .cc-mk-bar");
+  const ours = (node) => node?.nodeType === 1 && node.closest("[data-cc-own], .cc-tt, .cc-score, .cc-code, .cc-tally, .cc-ds, .cc-mk, .cc-mk-bar, .cc-res");
   const observer = new MutationObserver((records) => {
     if (queued) return;
     if (!records.some((record) => {

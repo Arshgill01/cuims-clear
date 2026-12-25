@@ -35,6 +35,7 @@ const ATTENDANCE_KEYS = [
   "marksWantedAt",
   "attendanceResult",
   "resultWantedAt",
+  "resultReveal",
   "lmsDeadlines",
   "attendanceOwner",
   "seenBaseline",
@@ -69,6 +70,7 @@ const status = document.querySelector("#status");
 const togglePassword = document.querySelector("#toggle-password");
 const clearLogin = document.querySelector("#clear-login");
 const loginDot = document.querySelector("#login-dot");
+const marksDot = document.querySelector("#marks-dot");
 const summaryList = document.querySelector("#summary-list");
 const viewport = document.querySelector("#views");
 const switches = [...document.querySelectorAll('input[role="switch"][data-key]')];
@@ -119,7 +121,9 @@ let marks = { saved: null, wantedAt: 0, includeSkills: true };
 // The Result page as the background keeps it (attendanceResult), and when
 // the Marks tab last asked for it.
 let grades = { saved: null, wantedAt: 0 };
-// Internals or the GPA calculator, remembered (marksPart); what the
+// Result reveal state (unseal progress, slip privacy mode, archived predictions).
+let resultReveal = { seenSem: 0, unsealingSem: 0, revealed: [], slipMode: "full", archivedPredictions: {} };
+// Internals, Result or GPA calculator, remembered (marksPart); what the
 // calculator holds as typed (gpaCalc, gpa-view.js).
 let marksUi = { session: "", part: "internals" };
 let gpaCalc = { rows: [], past: [], target: "", edited: false };
@@ -229,6 +233,7 @@ clearLogin.addEventListener("click", () => {
     leavesSaved = null;
     marks = { ...marks, saved: null, wantedAt: 0 };
     grades = { saved: null, wantedAt: 0 };
+    resultReveal = normalizeReveal(null);
     gpaCalc = { rows: [], past: [], target: "", edited: false };
     courseInfo = null;
     deadlines = null;
@@ -241,6 +246,7 @@ clearLogin.addEventListener("click", () => {
     togglePassword.textContent = "Show";
     togglePassword.setAttribute("aria-label", "Show password");
     syncLoginState();
+    paintMarksDot();
     paintData();
     showStatus("Saved login and attendance cleared");
     uid.focus();
@@ -450,7 +456,7 @@ copyDiagnostics?.addEventListener("click", () => {
 function focusKey(node, view = views.attendance) {
   if (!node || node === view || !view.contains?.(node)) return "";
   if (node.id) return `#${CSS.escape(node.id)}`;
-  for (const name of ["marksPart", "gpaAdd", "gpaPastAdd", "gpaReset", "insightsCopy", "resultRefresh", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
+  for (const name of ["marksPart", "gpaAdd", "gpaPastAdd", "gpaReset", "insightsCopy", "resultRefresh", "resultUnseal", "resultFlip", "resultNextSem", "slipMode", "slipAction", "deadlinesRefresh", "deadlinesIcs", "marksSession", "marksRefresh", "marksSkills", "planKey", "planDay", "planClear", "planWhole", "goal", "goto", "subject", "endStep", "endReset", "calToggle", "calDay", "calMonth", "calClose", "action", "chart"]) {
     const value = node.dataset?.[name];
     if (value != null && name in (node.dataset || {})) return `[data-${name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${CSS.escape(value)}"]`;
   }
@@ -579,7 +585,7 @@ calendarSelect?.addEventListener("change", () => {
 function insightCards() {
   const I = globalThis.CuimsInsights;
   if (!I?.renderChanges || !attendance.snapshot?.subjects?.length) return { lead: "", checks: "" };
-  const latest = I.capture({ snapshot: attendance.snapshot, leaves: leavesSaved, marks: marks.saved, owner: savedLogin.uid });
+  const latest = I.capture({ snapshot: attendance.snapshot, leaves: leavesSaved, marks: marks.saved, result: grades.saved, owner: savedLogin.uid });
   seen.shown ||= seen.stored || latest;
   if (!I.sameView(seen.stored, latest)) {
     seen.stored = latest;
@@ -679,9 +685,63 @@ function gpaCredits() {
   return out;
 }
 
+function normalizeReveal(raw) {
+  if (globalThis.CuimsResultView?.normalizeReveal) return CuimsResultView.normalizeReveal(raw);
+  const value = raw && typeof raw === "object" ? raw : {};
+  return {
+    seenSem: Number(value.seenSem) || 0,
+    unsealingSem: Number(value.unsealingSem) || 0,
+    revealed: Array.isArray(value.revealed) ? value.revealed : [],
+    slipMode: value.slipMode || "full",
+    archivedPredictions: value.archivedPredictions && typeof value.archivedPredictions === "object" ? value.archivedPredictions : {},
+  };
+}
+
+function resultSealed() {
+  return Boolean(globalThis.CuimsResultView?.hasUnsealed?.(grades.saved, resultReveal));
+}
+
+function paintMarksDot() {
+  if (marksDot) marksDot.hidden = !resultSealed();
+}
+
+function saveReveal(next) {
+  resultReveal = normalizeReveal(next);
+  chrome.storage.local.set({ resultReveal });
+  paintMarksDot();
+}
+
+// Keep a snapshot of any GPA calculator prediction that matches an official
+// semester result, so clearing the calculator for the next semester keeps
+// the "Your call vs. CUIMS" scorecard available.
+function archivePredictionIfMatched() {
+  const M = globalThis.CuimsMarks;
+  const latest = M?.latestSemester?.(grades.saved);
+  if (!latest || !gpaCalc?.rows?.length || resultReveal.archivedPredictions?.[latest.sem]) return;
+  if (!M.comparePrediction?.(gpaCalc, latest)) return;
+  saveReveal({
+    ...resultReveal,
+    archivedPredictions: {
+      ...resultReveal.archivedPredictions,
+      [latest.sem]: { rows: gpaCalc.rows.map((row) => ({ ...row })), savedAt: Date.now() },
+    },
+  });
+}
+
+// Hide an unsealed semester from the GPA calculator and Internals teaser so
+// nothing spoils the reveal before the student opens it.
+function unsealedSafeResult() {
+  if (!resultSealed() || !grades.saved) return grades.saved;
+  const latest = globalThis.CuimsMarks?.latestSemester?.(grades.saved);
+  const prior = (grades.saved.semesters || []).filter((sem) => sem.sem !== latest?.sem);
+  return prior.length ? { ...grades.saved, cgpa: null, semesters: prior } : null;
+}
+
 function gpaHtml() {
   const status = attendance.status || {};
-  return CuimsAttendance.marksPartSwitch("gpa") + CuimsAttendance.renderGpa(gpaCalc, grades.saved, gpaSubjects(), {
+  const sealed = resultSealed();
+  const notice = sealed ? globalThis.CuimsResultView?.renderSealedNotice?.(grades.saved, resultReveal) || "" : "";
+  return CuimsAttendance.marksPartSwitch("gpa", { resultDot: sealed }) + notice + CuimsAttendance.renderGpa(gpaCalc, unsealedSafeResult(), gpaSubjects(), {
     working: readWorking(),
     resultWaiting: gradesWaiting(),
     hasLogin: hasLogin(),
@@ -694,19 +754,41 @@ function gpaHtml() {
 function paintMarks() {
   const status = attendance.status || {};
   const working = readWorking();
+  const sealed = resultSealed();
+  paintMarksDot();
   if (marksUi.part === "gpa") {
     repaint(views.marks, gpaHtml());
     scheduleRefreshReady();
     return working;
   }
-  repaint(views.marks, CuimsAttendance.marksPartSwitch("internals") + CuimsAttendance.renderMarks(marks.saved, {
+  if (marksUi.part === "result" && globalThis.CuimsResultView?.renderResult) {
+    repaint(views.marks, CuimsAttendance.marksPartSwitch("result", { resultDot: sealed }) + CuimsResultView.renderResult(grades.saved, {
+      working,
+      phase: status.phase,
+      nextRefreshAt: attendance.nextRefreshAt,
+      resultWaiting: gradesWaiting(),
+      hasLogin: hasLogin(),
+      reveal: resultReveal,
+      calc: gpaCalc,
+      marksSaved: marks.saved,
+      includeSkills: marks.includeSkills,
+      plans: courseInfo?.courses || null,
+      error: working ? "" : attendance.error || status.error || "",
+      code: working ? "" : attendance.code || status.code || "",
+    }));
+    scheduleRefreshReady();
+    return working;
+  }
+  const notice = sealed ? globalThis.CuimsResultView?.renderSealedNotice?.(grades.saved, resultReveal) || "" : "";
+  repaint(views.marks, CuimsAttendance.marksPartSwitch("internals", { resultDot: sealed }) + notice + CuimsAttendance.renderMarks(marks.saved, {
     working,
     phase: status.phase,
     nextRefreshAt: attendance.nextRefreshAt,
     session: marksUi.session,
     includeSkills: marks.includeSkills,
     plans: courseInfo?.courses || null,
-    result: grades.saved,
+    result: unsealedSafeResult(),
+    resultSealed: sealed,
     resultWaiting: gradesWaiting(),
     waiting: marksWaiting(),
     error: working ? "" : attendance.error || status.error || "",
@@ -822,6 +904,7 @@ function showView(name, { remember = true } = {}) {
   }
   if (!DATA_VIEWS.has(name)) return;
   if (name === "marks") {
+    if (resultSealed()) marksUi.part = "result";
     const working = paintData();
     // Opened with nothing read, or a read from over 12 hours ago: one ask.
     const savedAt = Number(marks.saved?.savedAt || 0);
@@ -961,14 +1044,89 @@ function gpaField(event) {
 
 views.marks.addEventListener("input", gpaField);
 
+async function exportResultSlip(action) {
+  const latest = globalThis.CuimsMarks?.latestSemester?.(grades.saved);
+  const canvas = latest && globalThis.CuimsResultView?.drawResultSlip?.(latest, { mode: resultReveal.slipMode });
+  if (!canvas) return showStatus("Couldn't draw the result slip.");
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) return showStatus("Couldn't draw the result slip.");
+  if (action === "copy") {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      showStatus("Result slip copied. Paste it anywhere.");
+    } catch {
+      showStatus("This browser won't copy images. Use Save image.");
+    }
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `cuims-clear-result-sem${latest.sem}.png`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  showStatus("Result slip saved to Downloads.");
+}
+
 views.marks.addEventListener("click", (event) => {
   const part = event.target.closest("[data-marks-part]");
   if (part) {
-    marksUi.part = part.dataset.marksPart === "gpa" ? "gpa" : "internals";
+    const next = part.dataset.marksPart;
+    marksUi.part = next === "gpa" || next === "result" ? next : "internals";
     chrome.storage.local.set({ marksPart: marksUi.part });
     paintMarks();
     viewport?.scrollTo?.({ top: 0 });
     views.marks.querySelector(`[data-marks-part="${marksUi.part}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const unseal = event.target.closest("[data-result-unseal]");
+  if (unseal) {
+    const latest = globalThis.CuimsMarks?.latestSemester?.(grades.saved);
+    if (!latest) return;
+    if (unseal.dataset.resultUnseal === "step") {
+      saveReveal({ ...resultReveal, unsealingSem: latest.sem, revealed: [] });
+    } else {
+      saveReveal({ ...resultReveal, seenSem: Math.max(resultReveal.seenSem, latest.sem), unsealingSem: 0, revealed: [] });
+    }
+    paintMarks();
+    return;
+  }
+  const flip = event.target.closest("[data-result-flip]");
+  if (flip) {
+    const latest = globalThis.CuimsMarks?.latestSemester?.(grades.saved);
+    if (!latest) return;
+    const index = Number(flip.dataset.resultFlip);
+    const revealed = [...new Set([...resultReveal.revealed, index])];
+    if (revealed.length >= latest.courses.length) {
+      saveReveal({ ...resultReveal, seenSem: Math.max(resultReveal.seenSem, latest.sem), unsealingSem: 0, revealed: [] });
+      showStatus(`Semester ${latest.sem} unsealed`);
+    } else {
+      saveReveal({ ...resultReveal, unsealingSem: latest.sem, revealed });
+    }
+    paintMarks();
+    return;
+  }
+  if (event.target.closest("[data-result-next-sem]")) {
+    archivePredictionIfMatched();
+    gpaCalc = { rows: [], past: [], target: "", edited: false };
+    chrome.storage.local.set({ gpaCalc, marksPart: "gpa" });
+    marksUi.part = "gpa";
+    paintMarks();
+    showStatus("GPA calculator cleared for next semester");
+    return;
+  }
+  const slipMode = event.target.closest("[data-slip-mode]");
+  if (slipMode) {
+    saveReveal({ ...resultReveal, slipMode: slipMode.dataset.slipMode });
+    paintMarks();
+    views.marks.querySelector(`[data-slip-mode="${resultReveal.slipMode}"]`)?.focus({ preventScroll: true });
+    return;
+  }
+  const slipAction = event.target.closest("[data-slip-action]");
+  if (slipAction) {
+    exportResultSlip(slipAction.dataset.slipAction);
     return;
   }
   if (event.target.closest("[data-gpa-add]")) {
@@ -1204,7 +1362,15 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.attendanceLeaves) leavesSaved = changes.attendanceLeaves.newValue || null;
   if (changes.attendanceExamMarks) marks.saved = changes.attendanceExamMarks.newValue || null;
   if (changes.marksWantedAt) marks.wantedAt = Number(changes.marksWantedAt.newValue || 0);
-  if (changes.attendanceResult) grades.saved = changes.attendanceResult.newValue || null;
+  if (changes.attendanceResult) {
+    grades.saved = changes.attendanceResult.newValue || null;
+    archivePredictionIfMatched();
+    paintMarksDot();
+  }
+  if (changes.resultReveal) {
+    resultReveal = normalizeReveal(changes.resultReveal.newValue);
+    paintMarksDot();
+  }
   if (changes.lmsDeadlines) {
     deadlines = changes.lmsDeadlines.newValue || null;
     if (currentView === "due") paintDue();
@@ -1221,7 +1387,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     gpaCalc = { rows: [], past: [], target: "", edited: false };
     if (currentView === "marks") paintMarks();
   }
-  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.marksIncludeSkills) paintData();
+  if (changes.attendanceSnapshot || changes.attendanceStatus || changes.attendanceHistory || changes.attendanceLeaves || changes.attendanceLastAttemptAt || changes.attendanceBackoffUntil || changes.attendanceExamMarks || changes.attendanceResult || changes.resultReveal || changes.marksIncludeSkills) paintData();
   // A switch flipped elsewhere (the LMS page's own Original view button).
   let flipped = false;
   for (const key of Object.keys(SWITCH_DEFAULTS)) {
@@ -1387,6 +1553,7 @@ chrome.storage.local.get(
     marksWantedAt: 0,
     attendanceResult: null,
     resultWantedAt: 0,
+    resultReveal: null,
     lmsDeadlines: null,
     marksIncludeSkills: true,
     marksPart: "internals",
@@ -1416,12 +1583,21 @@ chrome.storage.local.get(
     seen.stored = stored.seenBaseline;
     marks = { saved: stored.attendanceExamMarks, wantedAt: Number(stored.marksWantedAt || 0), includeSkills: stored.marksIncludeSkills !== false };
     grades = { saved: stored.attendanceResult, wantedAt: Number(stored.resultWantedAt || 0) };
-    marksUi.part = stored.marksPart === "gpa" ? "gpa" : "internals";
+    if (stored.resultReveal && typeof stored.resultReveal === "object") {
+      resultReveal = normalizeReveal(stored.resultReveal);
+    } else {
+      const existingSem = globalThis.CuimsMarks?.latestSemester?.(grades.saved)?.sem || 0;
+      resultReveal = normalizeReveal({ seenSem: existingSem });
+      if (existingSem > 0) chrome.storage.local.set({ resultReveal });
+    }
+    marksUi.part = stored.marksPart === "gpa" || stored.marksPart === "result" ? stored.marksPart : "internals";
     courseInfo = stored.attendanceCourseInfo && typeof stored.attendanceCourseInfo === "object" ? stored.attendanceCourseInfo : null;
     if (stored.gpaCalc && typeof stored.gpaCalc === "object") {
       const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object").slice(0, 16) : []);
       gpaCalc = { rows: list(stored.gpaCalc.rows), past: list(stored.gpaCalc.past), target: String(stored.gpaCalc.target ?? ""), edited: stored.gpaCalc.edited === true };
     }
+    archivePredictionIfMatched();
+    paintMarksDot();
     deadlines = stored.lmsDeadlines;
     attendance.lastAttemptAt = stored.attendanceLastAttemptAt;
     attendance.backoffUntil = stored.attendanceBackoffUntil;

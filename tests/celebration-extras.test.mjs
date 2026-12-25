@@ -63,7 +63,7 @@ test("exams get a time, a guessed end, two reminders and their link; text is esc
 });
 
 test("Wrapped counts every posted class and finds the day, the subject and the low point", () => {
-  const { CuimsWrapped: W } = load(["attendance-model.js", "ledger.js", "wrapped.js"]);
+  const { CuimsWrapped: W, CuimsMarks: M } = load(["attendance-model.js", "marks-model.js", "ledger.js", "wrapped.js"]);
   const { snapshot, history } = semester({ until: "2026-10-16" });
   const s = W.stats({ snapshot, history, ledger: { captchas: 3 }, best: 12 });
   const marks = Object.values(history.subjects).flatMap((subject) => subject.marks).filter(([, , kind]) => kind === "p" || kind === "a");
@@ -76,7 +76,20 @@ test("Wrapped counts every posted class and finds the day, the subject and the l
   assert.ok(s.lowest.value <= s.percent + 1e-9);
   assert.ok(s.streak > 1 && s.hours > 0);
   assert.equal(s.ledger.captchas, 3);
+  assert.equal(s.ending, null);
   assert.equal(W.stats({ snapshot, history: { subjects: {} } }), null, "too little to tell");
+
+  // With official Result + Marks View, Wrapped adds the "How it ended" closing card.
+  const baseCards = W.cards(s, { brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#c9553f" }, false);
+  const result = M.parseResultPage(readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8"));
+  const examMarks = { current: "1", sessions: { 1: { subjects: [{ code: "24CSH-103", title: "Data Structures", items: [{ name: "MST-1", max: 20, got: 16, absent: false }] }] } } };
+  const withResult = W.stats({ snapshot, history, ledger: { captchas: 3 }, best: 12, result, marks: examMarks });
+  assert.equal(withResult.ending.sem, 2);
+  assert.equal(withResult.ending.sgpa, 8.78);
+  assert.equal(withResult.ending.cgpa, 8.28);
+  assert.equal(withResult.ending.internalAvg, 80);
+  const fullCards = W.cards(withResult, { brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#c9553f" }, false);
+  assert.equal(fullCards.length, baseCards.length + 1);
 });
 
 test("the heatmap has a square per class day, Monday to Saturday, and counts days without a miss", () => {

@@ -141,13 +141,13 @@
         ${state.waiting && !state.working && !state.error ? `<p class="attendance-info" role="status">Marks View loads a minute after your last CUIMS page. Try again shortly.</p>` : ""}
         ${api.refreshMessage(state)}
       </div>
-      ${api.gpaTeaser(state.result)}`;
+      ${api.gpaTeaser(state.result, { sealed: Boolean(state.resultSealed) })}`;
     }
     const summary = M.summarize(entry.subjects || [], { includeSkills: state.includeSkills !== false, plans: state.plans });
     return `${toolbar(entry, state, now)}
       ${sessionSwitch(entries, entry.value)}
       ${summary.subjects.length ? hero(summary, entry) : ""}
-      ${api.gpaTeaser(state.result)}
+      ${api.gpaTeaser(state.result, { sealed: Boolean(state.resultSealed) })}
       ${skillsSwitch(summary, state.includeSkills !== false)}
       ${summary.subjects.length
         ? `<ul class="course-list" aria-label="Subjects">${summary.subjects.map((subject) => subjectRow(subject, entry.value === String(saved.current))).join("")}</ul>`

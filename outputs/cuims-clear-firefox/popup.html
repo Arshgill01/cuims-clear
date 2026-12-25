@@ -8,6 +8,8 @@
     <link rel="stylesheet" href="celebrate.css" />
     <link rel="stylesheet" href="founders.css" />
     <link rel="stylesheet" href="chalk.css" />
+    <link rel="stylesheet" href="alpine.css" />
+    <link rel="stylesheet" href="nutcracker.css" />
     <!-- Theme before first paint: a synchronous copy, corrected from storage. -->
     <script src="themes.js"></script>
     <script src="theme-boot.js"></script>
@@ -28,6 +30,7 @@
           <button id="tab-marks" type="button" role="tab" aria-selected="false" aria-controls="view-marks" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="2.5" width="12" height="15" rx="2.5" /><path d="M7.5 14v-2.5M10 14V8.5M12.5 14v-4.5" /></svg>
             <span>Marks</span>
+            <span class="rail-dot" id="marks-dot" hidden><span class="sr-only">, new result</span></span>
           </button>
           <button id="tab-due" type="button" role="tab" aria-selected="false" aria-controls="view-due" tabindex="-1">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10.5" r="6.5" /><path d="M10 7v3.7l2.4 1.6M7.5 2.5h5" /></svg>
@@ -324,6 +327,7 @@
     <script src="marks-model.js"></script>
     <script src="marks-view.js"></script>
     <script src="gpa-view.js"></script>
+    <script src="result-view.js"></script>
     <script src="forecast-model.js"></script>
     <script src="forecast-view.js"></script>
     <script src="captcha-glyphs.js"></script>

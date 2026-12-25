@@ -15,7 +15,8 @@
   const api = root.CuimsAttendance || (root.CuimsAttendance = {});
   const DAY_MS = 86_400_000;
 
-  // Gazetted holidays (list-of-holidays.php). 2027's list is not out yet.
+  // Gazetted holidays (list-of-holidays.php, plus 2027 Indian gazetted dates
+  // for Even-2027 readiness until CU publishes the 2027 list).
   const HOLIDAYS = {
     "2026-01-26": "Republic Day",
     "2026-03-04": "Holi",
@@ -29,6 +30,16 @@
     "2026-11-08": "Diwali",
     "2026-11-24": "Gurupurab",
     "2026-12-25": "Christmas",
+    "2027-01-26": "Republic Day",
+    "2027-03-10": "Eid-ul-Fitr",
+    "2027-03-22": "Holi",
+    "2027-03-26": "Good Friday",
+    "2027-04-14": "Ambedkar Jayanti",
+    "2027-04-19": "Mahavir Jayanti",
+    "2027-08-15": "Independence Day",
+    "2027-10-02": "Gandhi Jayanti",
+    "2027-10-29": "Diwali",
+    "2027-12-25": "Christmas",
   };
 
   // Practical IST and VAC weeks are left out on purpose: classes ran through

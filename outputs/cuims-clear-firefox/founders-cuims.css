@@ -273,6 +273,8 @@ html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-ds-exam
 
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-ds-run,
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-mk-hero,
+html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-res-hero,
+html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-res-plan,
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .cc-mk-subject {
   border-radius: 3px;
 }
@@ -390,17 +392,17 @@ html[data-cc-signature="black"] body::after {
 }
 
 /* Cards are linework on the card stock, crop marks at the corners. */
-html[data-cc-signature="black"] :is(.cc-tt-hero, .cc-tt-week, .cc-ds-run, .cc-mk-hero, .cc-mk-subject, .cc-class) {
+html[data-cc-signature="black"] :is(.cc-tt-hero, .cc-tt-week, .cc-ds-run, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-mk-subject, .cc-class) {
   background: transparent;
 }
 
-html[data-cc-signature="black"] :is(.cc-tt-week, .cc-ds-run, .cc-mk-hero) {
+html[data-cc-signature="black"] :is(.cc-tt-week, .cc-ds-run, .cc-mk-hero, .cc-res-hero) {
   position: relative;
   overflow: visible;
   box-shadow: inset 0 0 0 1px rgb(239 230 210 / 24%);
 }
 
-html[data-cc-signature="black"] :is(.cc-tt-week, .cc-ds-run, .cc-mk-hero)::after {
+html[data-cc-signature="black"] :is(.cc-tt-week, .cc-ds-run, .cc-mk-hero, .cc-res-hero)::after {
   content: "";
   position: absolute;
   inset: -6px;

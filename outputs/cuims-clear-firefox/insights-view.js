@@ -33,6 +33,9 @@
   }
 
   function changeRow(item, leaves) {
+    if (item.type === "result") {
+      return `<li class="is-good"><strong>Semester ${esc(String(item.sem))} result posted</strong> <button type="button" class="text-button" data-goto="marks">Open Marks</button></li>`;
+    }
     if (item.type === "leave") {
       const app = [...(leaves?.apps?.dl || []), ...(leaves?.apps?.ml || [])].find((entry) => entry.id === item.id);
       const what = item.kind === "ml" ? "Medical leave" : "Duty leave";

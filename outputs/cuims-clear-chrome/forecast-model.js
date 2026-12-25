@@ -135,13 +135,15 @@
   // Every class left this semester, per subject: today's that have not ended,
   // then each weekday's slots up to the last day, on teaching days only (no
   // holidays, test weeks or breaks).
-  function upcomingClasses(rows, slots, todayN, endN, context = {}) {
+  function upcomingClasses(rows, slots, todayN, endN, context = {}, startAfter = todayN) {
     const classes = [];
     const add = (row, day, start, kind) => {
       classes.push({ row, day, start, kind: kind || "L", key: `${dayKeyOf(day)}|${api.slotKey(row.code, start)}` });
     };
-    for (const row of rows) {
-      for (const item of row.today) if (item.state === "next" || item.state === "now") add(row, todayN, item.start, item.kind);
+    if (startAfter === todayN) {
+      for (const row of rows) {
+        for (const item of row.today) if (item.state === "next" || item.state === "now") add(row, todayN, item.start, item.kind);
+      }
     }
     const byDay = new Map();
     for (const slot of slots || []) {
@@ -150,7 +152,7 @@
       if (!byDay.has(slot.weekday)) byDay.set(slot.weekday, []);
       byDay.get(slot.weekday).push({ slot, row });
     }
-    for (let day = todayN + 1; day <= endN; day += 1) {
+    for (let day = startAfter + 1; day <= endN; day += 1) {
       // Past CU's last teaching day only the student's own last day counts.
       const off = api.noClassReason?.(day, context);
       if (off && off.kind !== "over") continue;
@@ -503,13 +505,30 @@
     const todayN = dayNumber(campus.key);
     const nowX = todayN + campus.minutes / 1440;
     const marksBy = stored?.v === 1 ? stored.subjects || {} : {};
-    const rows = analytics.subjects.filter((row) => row.delivered + row.pending > 0 || row.today.length);
+    const slots = snapshot?.slots || [];
+    const rows = analytics.subjects.filter((row) => row.delivered + row.pending > 0 || row.today.length || slots.some((slot) => api.slotBelongsTo(slot, row)));
 
     const allMarks = rows.flatMap((row) => marksBy[api.normCode(row.code)]?.marks || []).sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : left[1] - right[1]));
     const firstDay = allMarks.length ? dayNumber(allMarks[0][0]) : null;
-    const end = semesterEnd(options.end, todayN, context);
+    const totalAttended = rows.reduce((sum, row) => sum + row.attended, 0);
+    const totalDelivered = rows.reduce((sum, row) => sum + row.delivered, 0);
+    let end = semesterEnd(options.end, todayN, context);
+    let startAfter = todayN;
+    // When CUIMS flips to a fresh 0/0 semester during the break before classes
+    // begin, budget across the upcoming semester rather than the ended one.
+    if (!options.end && totalDelivered === 0 && end.day < todayN && api.lastTeachingDay) {
+      for (const ahead of [7, 14, 30, 60]) {
+        const nextEnd = api.lastTeachingDay(todayN + ahead, context);
+        if (nextEnd != null && nextEnd >= todayN) {
+          end = { day: nextEnd, estimated: true, fromCalendar: true };
+          const nextStart = api.semesterStart?.(todayN + ahead, context);
+          if (nextStart != null && nextStart > todayN) startAfter = nextStart - 1;
+          break;
+        }
+      }
+    }
 
-    const classes = upcomingClasses(rows, snapshot?.slots, todayN, end.day, context);
+    const classes = upcomingClasses(rows, snapshot?.slots, todayN, end.day, context, startAfter);
     const window = new Set();
     for (const item of classes) {
       if (!window.has(item.day) && window.size >= PLAN_DAYS) break;
@@ -520,8 +539,6 @@
 
     // The student's habit across every subject, for the pull.
     const pooled = weighted(allMarks, todayN);
-    const totalAttended = rows.reduce((sum, row) => sum + row.attended, 0);
-    const totalDelivered = rows.reduce((sum, row) => sum + row.delivered, 0);
     const habit = pooled.held >= 3 ? pooled.attended / pooled.held : totalDelivered > 0 ? totalAttended / totalDelivered : 0.85;
 
     const subjects = rows.map((row) => {
@@ -603,8 +620,8 @@
         key: dayKeyOf(end.day),
         label: dayLabel(end.day),
         estimated: end.estimated,
-        fromCalendar: Boolean(semesterEnd("", todayN, context).fromCalendar),
-        estimate: dayKeyOf(semesterEnd("", todayN, context).day),
+        fromCalendar: Boolean(end.fromCalendar || semesterEnd("", todayN, context).fromCalendar),
+        estimate: dayKeyOf(end.estimated ? end.day : semesterEnd("", todayN, context).day),
         days: end.day - todayN,
         weeks: Math.max(0, Math.round(((end.day - todayN) / 7) * 10) / 10),
       },

@@ -21,17 +21,42 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
 - Background-only scripts go in Firefox's `background.scripts` and Chrome's
   `service-worker.js` `importScripts` (e.g. `badge-bg.js`, `deadlines-bg.js`).
 
-## Verify
+## Verify & CI/CD
 
-- `npm test`: every `tests/*.test.mjs` (node:test, vm-loaded sources).
-- Real-browser tests run only with browsers set:
-  `CHROME_BIN="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" FIREFOX_BIN=/Applications/Firefox.app/Contents/MacOS/firefox npm test`
-- Browser tests serve fixtures at real CUIMS URLs through request interception;
-  screenshots go to the ignored `work/e2e/results/`.
-- CI (`.github/workflows/ci.yml`) runs on every PR and push to main: unit tests,
-  real-browser tests (Chrome + Firefox on Ubuntu), a sync-drift check (fails if
-  `npm run sync` changes the Chrome build), manifest version parity, and
-  `web-ext lint` (pinned) on the Firefox build. Run the same locally before a PR.
+- **Mandatory pre-PR gate:** run `npm run verify` locally before opening a PR or marking
+  UI/extension work ready. It runs the exact same pipeline as `.github/workflows/ci.yml`:
+  1. `npm run check:sync` — zero Chrome sync drift, manifest version parity,
+     `service-worker.js` `importScripts` parity with Firefox `background.scripts`,
+     `popup.html` / manifest asset existence, and `amo-metadata.json` sanity.
+  2. `npm run lint` — pinned `web-ext@10.8.0 lint` on `outputs/cuims-clear-firefox` +
+     `git diff --check`.
+  3. `npm run test:browsers` — auto-locates Chrome & Firefox (macOS/Linux, fails loudly if
+     missing) and runs every `tests/*.test.mjs` including real-browser tests.
+  4. `npm run audit:browsers` — installs disposable copies of the real Chrome and Firefox
+     extensions into isolated headless profiles and hits every popup tab/sub-state/theme,
+     canvas export (`Result Slip` + `Wrapped`), keyboard navigation, compact width, and
+     intercepted CUIMS/LMS portal pages (`result.aspx`, Marks View, Timetable, LMS) for
+     runtime errors, overflow, `.goal` row-wrapping, and overlapping controls.
+  5. `npm run ux:browsers` — runs `work/e2e/ux-browsers.mjs` and
+     `work/e2e/forecast-browsers.mjs` in both Chrome and Firefox.
+- **Fast iteration loops:**
+  - `npm test` — pure unit tests (~5s, no browser launch).
+  - `node scripts/browser-audit.mjs --browser chrome --only popup` (or `firefox` / `portal`)
+    for rapid single-browser UI checks; pass `--out <dir>` to keep separate screenshot runs.
+- **Parallel agent tracks (git worktrees):**
+  - Every browser test and audit creates its own disposable `mkdtempSync` profile and
+    ephemeral localhost port, so multiple worktrees can run `npm run verify` concurrently
+    without locking or polluting each other.
+  - Never hand-edit `outputs/cuims-clear-chrome/`; edit `outputs/cuims-clear-firefox/` and
+    run `npm run sync` so merges across parallel tracks stay clean.
+- **One-click publishing (CD):**
+  - Run `npm run bump -- X.Y.Z`, update `outputs/cuims-clear-firefox/amo-metadata.json`
+    `release_notes` (and `approval_notes` if behaviour changed), verify with `npm run verify`,
+    and merge to `main`.
+  - Trigger `.github/workflows/release.yml` (**Actions → Release & Publish → Run workflow**);
+    it re-runs the full Chrome + Firefox gate, builds deterministic zips + `SHA256SUMS.txt`,
+    creates the GitHub Release, and publishes to both Chrome Web Store (API v2) and Firefox
+    AMO (`web-ext sign --channel=listed`). See `docs/CI-CD.md` for one-time secret setup.
 - Live checks against real CUIMS use `.env` (`CUIMS_UID`, `CUIMS_PASSWORD`) and
   disposable profiles; see `work/e2e/README.md`. Keep page loads at least six to
   eight seconds apart, never submit forms on CUIMS, and delete raw captures and

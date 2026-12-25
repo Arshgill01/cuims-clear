@@ -49,15 +49,17 @@
     return { rows, semester, past, outlook };
   }
 
-  // Internals | GPA, above both halves of the Marks tab.
-  function marksPartSwitch(part) {
-    const option = (value, label) => `<button type="button" role="radio" data-marks-part="${value}" aria-checked="${part === value}">${label}</button>`;
-    return `<div class="goal mk-part" role="radiogroup" aria-label="Marks">${option("internals", "Internals")}${option("gpa", "GPA calculator")}</div>`;
+  // Internals | Result | GPA, above the Marks tab.
+  function marksPartSwitch(part, { resultDot = false } = {}) {
+    const option = (value, label, dot = false) =>
+      `<button type="button" role="radio" data-marks-part="${value}" aria-checked="${part === value}">${label}${dot ? '<span class="mk-part-dot" aria-hidden="true"></span><span class="sr-only">, new</span>' : ""}</button>`;
+    return `<div class="goal mk-part" role="radiogroup" aria-label="Marks">${option("internals", "Internals")}${option("result", "Result", resultDot)}${option("gpa", "GPA")}</div>`;
   }
 
   // On the Internals half: the CGPA in one line, and the way to the calculator.
-  function gpaTeaser(result) {
-    const past = M.pastOf(result);
+  // When a fresh result is still sealed, hide its CGPA until unsealed.
+  function gpaTeaser(result, { sealed = false } = {}) {
+    const past = sealed ? { source: "none" } : M.pastOf(result);
     const figure = past.source === "cuims" ? `<b>${esc(gpa(past.cgpa))}</b> CGPA` : "SGPA &amp; CGPA";
     return `<button type="button" class="gpa-teaser" data-marks-part="gpa">
       <span>${figure}</span><span class="gpa-teaser-go">GPA calculator <span aria-hidden="true">→</span></span>

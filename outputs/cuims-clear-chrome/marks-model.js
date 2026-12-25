@@ -533,6 +533,151 @@
   // Good, fair or low, for a share of marks.
   const band = (percent) => (percent == null ? "" : percent >= 80 ? "good" : percent >= 55 ? "fair" : "low");
 
+  // Tone for a letter grade on Result cards and tables.
+  function gradeBand(grade) {
+    const key = clean(grade).toUpperCase();
+    if (key === "O" || key === "A+" || key === "A") return "good";
+    if (key === "B+" || key === "B") return "ok";
+    if (key === "C+" || key === "C" || key === "D" || key === "P") return "warn";
+    if (key === "F") return "bad";
+    return "quiet";
+  }
+
+  // The latest graded semester in a saved Result, with prior-CGPA context.
+  function latestSemester(result) {
+    const graded = (result?.semesters || [])
+      .filter((semester) => gradedCredits(semester.courses) > 0)
+      .sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0));
+    if (!graded.length) return null;
+    const latest = graded[graded.length - 1];
+    const prior = graded.slice(0, -1);
+    const credits = gradedCredits(latest.courses);
+    const points = pointsOf(latest.courses);
+    const sgpa = latest.sgpa ?? points / credits;
+    const priorCredits = prior.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
+    const priorPoints = prior.reduce((sum, semester) => sum + pointsOf(semester.courses), 0);
+    const cgpaBefore = priorCredits > 0 ? priorPoints / priorCredits : null;
+    const totalCredits = priorCredits + credits;
+    const computedCgpa = (priorPoints + points) / totalCredits;
+    const cgpa = result.cgpa ?? computedCgpa;
+    const failed = (latest.courses || []).filter((course) => gradePoints(course.grade) === 0).length;
+    return {
+      sem: latest.sem,
+      sgpa,
+      credits,
+      points,
+      courses: latest.courses || [],
+      cgpa,
+      cgpaBefore,
+      cgpaDelta: cgpaBefore != null ? cgpa - cgpaBefore : null,
+      totalCredits,
+      allPassed: failed === 0,
+      failed,
+      semesters: graded.map((semester) => ({
+        sem: semester.sem,
+        sgpa: semester.sgpa ?? pointsOf(semester.courses) / gradedCredits(semester.courses),
+        credits: gradedCredits(semester.courses),
+      })),
+    };
+  }
+
+  // Compare a saved GPA calculator prediction ({ rows }) with an official
+  // semester result ({ sem, sgpa, courses }). Matches by course code first,
+  // then normalized title. Null when no predicted course matches.
+  function comparePrediction(calc, semester) {
+    const predictedRows = (calc?.rows || []).filter((row) => row && gradePoints(row.grade) != null);
+    const official = (semester?.courses || []).filter((course) => gradePoints(course.grade) != null);
+    if (!predictedRows.length || !official.length) return null;
+    const used = new Set();
+    const matched = [];
+    for (const course of official) {
+      const cCode = codeKey(course.code);
+      const cName = nameKey(course.title);
+      let index = cCode ? predictedRows.findIndex((row, i) => !used.has(i) && codeKey(row.code) === cCode) : -1;
+      if (index < 0 && cName) index = predictedRows.findIndex((row, i) => !used.has(i) && nameKey(row.title) === cName);
+      if (index < 0) continue;
+      used.add(index);
+      const row = predictedRows[index];
+      const predPts = gradePoints(row.grade);
+      const actPts = gradePoints(course.grade);
+      matched.push({
+        code: course.code,
+        title: course.title,
+        credits: course.credits,
+        predicted: clean(row.grade).toUpperCase(),
+        actual: clean(course.grade).toUpperCase(),
+        predictedPoints: predPts,
+        actualPoints: actPts,
+        diff: actPts - predPts,
+      });
+    }
+    if (!matched.length) return null;
+    const calcSgpa = sgpaOf(calc.rows).sgpa;
+    const matchedCredits = matched.reduce((sum, row) => sum + row.credits, 0);
+    const predictedSgpa = calcSgpa != null ? calcSgpa : matchedCredits > 0 ? matched.reduce((sum, row) => sum + row.predictedPoints * row.credits, 0) / matchedCredits : null;
+    const officialCredits = gradedCredits(official);
+    const actualSgpa = semester.sgpa ?? (officialCredits > 0 ? pointsOf(official) / officialCredits : null);
+    const exact = matched.filter((row) => row.diff === 0).length;
+    const higher = matched.filter((row) => row.diff > 0).length;
+    const lower = matched.filter((row) => row.diff < 0).length;
+    const bestSurprise = [...matched].filter((row) => row.diff > 0).sort((a, b) => b.diff - a.diff || b.credits - a.credits)[0] || null;
+    const biggestDrop = [...matched].filter((row) => row.diff < 0).sort((a, b) => a.diff - b.diff || b.credits - a.credits)[0] || null;
+    return {
+      sem: semester.sem,
+      matched: matched.length,
+      total: official.length,
+      predictedSgpa,
+      actualSgpa,
+      sgpaDelta: predictedSgpa != null && actualSgpa != null ? actualSgpa - predictedSgpa : null,
+      exact,
+      higher,
+      lower,
+      bestSurprise,
+      biggestDrop,
+      rows: matched,
+    };
+  }
+
+  // Pair weighted internal marks (across any saved Marks View session) with
+  // a semester's final grades, so students can see how CU's relative grading
+  // landed relative to their internals.
+  function internalsDecoder(marksSaved, semester, options = {}) {
+    const courses = semester?.courses || [];
+    const sessions = Object.values(marksSaved?.sessions || {});
+    if (!courses.length || !sessions.length) return [];
+    // Pick the saved Marks View session that matches the most courses in this semester.
+    let bestMap = new Map();
+    for (const session of sessions) {
+      const map = new Map();
+      for (const subject of session?.subjects || []) {
+        const key = codeKey(subject.code);
+        if (key && courses.some((course) => codeKey(course.code) === key)) map.set(key, subject);
+      }
+      if (map.size > bestMap.size) bestMap = map;
+    }
+    if (!bestMap.size) return [];
+    const out = [];
+    for (const course of courses) {
+      const subject = bestMap.get(codeKey(course.code));
+      if (!subject) continue;
+      const score = scoreSubject(subject, { includeSkills: options.includeSkills !== false, plans: options.plans });
+      if (!score.items.length || score.percent == null) continue;
+      out.push({
+        code: course.code,
+        title: course.title || subject.title,
+        credits: course.credits,
+        grade: course.grade,
+        band: gradeBand(course.grade),
+        points: score.points,
+        outOf: score.outOf,
+        percent: score.percent,
+        type: courseType(subject),
+        scheme: score.scheme,
+      });
+    }
+    return out.sort((left, right) => right.percent - left.percent);
+  }
+
   api.KINDS = KINDS;
   api.isSkillCourse = isSkillCourse;
   api.readRow = readRow;
@@ -550,9 +695,13 @@
   api.SPLITS = SPLITS;
   api.GRADE_POINTS = GRADE_POINTS;
   api.gradePoints = gradePoints;
+  api.gradeBand = gradeBand;
   api.parseResultPage = parseResultPage;
   api.gradedCredits = gradedCredits;
   api.cgpaPlan = cgpaPlan;
+  api.latestSemester = latestSemester;
+  api.comparePrediction = comparePrediction;
+  api.internalsDecoder = internalsDecoder;
   api.GRADE_SCALE = GRADE_SCALE;
   api.typedNumber = typed;
   api.sgpaOf = sgpaOf;

@@ -32,11 +32,11 @@ const server = http.createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const endpoint = `http://127.0.0.1:${server.address().port}/report`;
 
-// Yesterday on the campus clock, so today has classes still to come.
-const campusToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-const yesterday = new Date(`${campusToday}T00:00:00Z`);
-yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-const { snapshot, history } = semester({ until: yesterday.toISOString().slice(0, 10) });
+// Pin the disposable test copy to mid-semester (Fri 16 Oct 2026, 11:00 IST)
+// with a real-time offset so Date.now() still advances normally while the test
+// stays deterministic during winter/summer breaks.
+const FROZEN_MS = Date.UTC(2026, 9, 16, 5, 30);
+const { snapshot, history } = semester({ until: "2026-10-15" });
 const seed = { attendanceSnapshot: { ...snapshot, fetchedAt: "NOW" }, attendanceHistory: history, attendanceStatus: null, popupView: "forecast", rateNudge: { done: true } };
 
 const manifest = JSON.parse(readFileSync(path.join(extensionDir, "manifest.json"), "utf8"));
@@ -150,9 +150,26 @@ const driver = async (endpoint, seed) => {
   }
   await fetch(endpoint, { method: "POST", body: JSON.stringify({ checks, errors }) });
 };
+writeFileSync(
+  path.join(extensionDir, "forecast-clock-test.js"),
+  `(() => {
+  const RealDate = Date;
+  const shift = ${FROZEN_MS} - RealDate.now();
+  class ShiftedDate extends RealDate {
+    constructor(...args) { super(...(args.length ? args : [RealDate.now() + shift])); }
+    static now() { return RealDate.now() + shift; }
+  }
+  globalThis.Date = ShiftedDate;
+})();`,
+);
 writeFileSync(path.join(extensionDir, "forecast-popup-test.js"), `(${driver})(${JSON.stringify(endpoint)}, ${JSON.stringify(seed)});`);
 const html = readFileSync(path.join(extensionDir, "popup.html"), "utf8");
-writeFileSync(path.join(extensionDir, "popup.html"), html.replace("</body>", '<script src="forecast-popup-test.js"></script></body>'));
+writeFileSync(
+  path.join(extensionDir, "popup.html"),
+  html
+    .replace("<head>", '<head><script src="forecast-clock-test.js"></script>')
+    .replace("</body>", '<script src="forecast-popup-test.js"></script></body>'),
+);
 
 const profileDir = path.join(temp, "profile");
 mkdirSync(profileDir);

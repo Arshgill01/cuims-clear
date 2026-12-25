@@ -1,0 +1,269 @@
+/* ---- St. Moritz 1928 ----
+   A 1920s Swiss winter railway poster and alpine ski-lift ticket office:
+   - paper: warm chamois lithograph stock with fine cotton grain;
+   - frame: Glacier Prussian Blue rail edged in Bernina crimson and cream,
+     with notched ski-pass stubs for each tab;
+   - hero: deep Alpine spruce with three-tone Matterhorn ridges, drifting
+     alpine snow flurries and a crimson Bernina cable car gliding cleanly
+     above the chart;
+   - cards & gauges: crisp railway tickets with altitude-ruler meters.
+   Everything is scoped to html[data-signature="alpine"] (themes.js sets it),
+   except the picker's own preview card. */
+
+html[data-signature="alpine"] {
+  --a-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
+  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --a-stub: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='27' viewBox='0 0 40 27'%3E%3Cpath d='M4 1 H36 Q39 1 39 4 V9.5 A4 4 0 0 0 39 17.5 V23 Q39 26 36 26 H4 Q1 26 1 23 V17.5 A4 4 0 0 0 1 9.5 V4 Q1 1 4 1 Z' fill='%2320384b' stroke='%2399bcd4' stroke-opacity='.28' stroke-width='1'/%3E%3C/svg%3E");
+  --a-stub-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='27' viewBox='0 0 40 27'%3E%3Cpath d='M4 1 H36 Q39 1 39 4 V9.5 A4 4 0 0 0 39 17.5 V23 Q39 26 36 26 H4 Q1 26 1 23 V17.5 A4 4 0 0 0 1 9.5 V4 Q1 1 4 1 Z' fill='%23b8292f' stroke='%23f7f1e3' stroke-width='1.15'/%3E%3Ccircle cx='20' cy='3.6' r='1.3' fill='%23f7f1e3'/%3E%3C/svg%3E");
+  --a-peaks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='200' viewBox='0 0 340 200' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath d='M168 200 L228 118 L254 148 L296 92 L340 154 L340 200 Z' fill='%231d4433' opacity='.72'/%3E%3Cpath d='M296 92 L316 154 L298 144 L286 160 L276 136 Z' fill='%23ece3d0' opacity='.20'/%3E%3Cpath d='M228 118 L244 150 L229 142 L218 156 Z' fill='%23ece3d0' opacity='.14'/%3E%3Cline x1='154' y1='68' x2='262' y2='26' stroke='%23ece3d0' stroke-opacity='.28' stroke-width='.85'/%3E%3C/svg%3E");
+  --a-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='140' viewBox='0 0 160 140'%3E%3Cg fill='%23f7f1e3'%3E%3Ccircle cx='22' cy='18' r='1.2' opacity='.58'/%3E%3Ccircle cx='68' cy='42' r='.95' opacity='.42'/%3E%3Ccircle cx='124' cy='20' r='1.3' opacity='.62'/%3E%3Ccircle cx='148' cy='64' r='1' opacity='.46'/%3E%3Ccircle cx='44' cy='96' r='1.1' opacity='.48'/%3E%3Ccircle cx='98' cy='108' r='.9' opacity='.4'/%3E%3C/g%3E%3C/svg%3E");
+  --a-gondola: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cline x1='7' y1='0' x2='7' y2='5' stroke='%23ece3d0' stroke-width='.9'/%3E%3Crect x='2' y='5' width='10' height='7' rx='1.5' fill='%23c9363c' stroke='%23f7f1e3' stroke-width='.8'/%3E%3C/svg%3E");
+}
+
+/* Warm lithograph cotton paper grain over the surface. */
+html[data-signature="alpine"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background-image: var(--a-grain);
+  mix-blend-mode: multiply;
+}
+
+/* ---- Glacier Prussian Blue railway poster rail ---- */
+
+html[data-signature="alpine"] .rail {
+  border-right: 0;
+  background: linear-gradient(180deg, #1b3142 0%, #142533 100%);
+  box-shadow: inset -3px 0 0 #b8292f, inset -5px 0 0 #f7f1e3;
+}
+
+html[data-signature="alpine"] .rail-tabs {
+  padding: 0 4px;
+}
+
+html[data-signature="alpine"] .rail-tabs button {
+  padding-inline: 2px 7px;
+  color: #b8cddb;
+  font-size: 9.2px;
+  letter-spacing: -0.015em;
+}
+
+html[data-signature="alpine"] .rail-tabs svg {
+  width: 40px;
+  height: 27px;
+  padding: 5px 11px;
+  border-radius: 0;
+  color: #dce9f2;
+  background: var(--a-stub) center / 100% 100% no-repeat;
+}
+
+html[data-signature="alpine"] .rail-tabs button:hover {
+  color: #f7f1e3;
+}
+
+html[data-signature="alpine"] .rail-tabs button:hover svg {
+  background: var(--a-stub) center / 100% 100% no-repeat;
+  filter: brightness(1.15);
+}
+
+html[data-signature="alpine"] .rail-tabs button[aria-selected="true"] {
+  color: #ffffff;
+}
+
+html[data-signature="alpine"] .rail-tabs button[aria-selected="true"] svg {
+  color: #ffffff;
+  background: var(--a-stub-on) center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: none;
+}
+
+html[data-signature="alpine"] .rail-dot {
+  right: 11px;
+  border-color: #182b3a;
+  background: #f2c06b;
+}
+
+/* Swiss enamel mountain shield mark. */
+html[data-signature="alpine"] .mark {
+  margin-right: 4px;
+  border-radius: 7px;
+  color: #f7f1e3;
+  background: linear-gradient(135deg, #193829 66%, #b8292f 66% 80%, #f7f1e3 80%);
+  box-shadow: inset 0 0 0 1.5px #f7f1e3;
+}
+
+html[data-signature="alpine"] .version {
+  padding-right: 6px;
+  color: #9ab5c8;
+}
+
+/* ---- Railway timetable header ---- */
+
+html[data-signature="alpine"] .pane-head {
+  border-bottom: 0;
+  padding-bottom: 14px;
+  background:
+    linear-gradient(#b8292f, #b8292f) left bottom 2px / 100% 2px no-repeat,
+    linear-gradient(#193829, #193829) left bottom 0 / 100% 1.5px no-repeat,
+    #f3ebd9;
+}
+
+html[data-signature="alpine"] .eyebrow {
+  color: #b8292f;
+  font-family: var(--a-mono);
+}
+
+html[data-signature="alpine"] h1 {
+  color: #162633;
+  font-size: 16.5px;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+
+html[data-signature="alpine"] .open-link {
+  border-radius: 4px;
+  font-size: 11.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 0 2px rgb(247 241 227 / 34%);
+}
+
+html[data-signature="alpine"] .lms-open-link {
+  border-color: #1b3142;
+  color: #1b3142;
+  box-shadow: none;
+}
+
+/* ---- Perforated alpine tickets & altitude gauges ---- */
+
+html[data-signature="alpine"] :is(.overall, .course, .fc-card, .leave, .summary, .club-card, .gpa-teaser, .goal) {
+  border-radius: 4px;
+  border-color: #c2b396;
+  box-shadow: 0 1px 0 rgb(28 40 51 / 8%);
+}
+
+html[data-signature="alpine"] .overall {
+  border-top: 3px solid #1b3142;
+}
+
+html[data-signature="alpine"] :is(.section-label, .overall-label, .counts, .chip, .tag) {
+  font-family: var(--a-mono);
+}
+
+html[data-signature="alpine"] .chip {
+  border-radius: 3px;
+}
+
+html[data-signature="alpine"] .meter {
+  height: 6px;
+  border-radius: 2px;
+  background:
+    repeating-linear-gradient(90deg, rgb(28 40 51 / 16%) 0 1px, transparent 1px 10%),
+    #dfd4be;
+}
+
+html[data-signature="alpine"] .meter-fill {
+  border-radius: 1px;
+}
+
+html[data-signature="alpine"] :is(input[type="text"], input[type="password"], .settings-select, .gpa-grade) {
+  border-radius: 4px;
+  border-color: #b3a386;
+}
+
+/* ---- Deep Alpine spruce hero with Matterhorn ridges, snow & cable car ---- */
+
+html[data-signature="alpine"] .fc-hero {
+  border-radius: 6px;
+  background:
+    radial-gradient(48% 42% at 88% 22%, rgb(18 42 31 / 72%), transparent 72%),
+    radial-gradient(28% 36% at 92% 62%, rgb(18 42 31 / 68%), transparent 75%),
+    var(--a-peaks) right bottom / 100% 100% no-repeat,
+    linear-gradient(160deg, #1b3d2d 0%, #122a1f 100%);
+  box-shadow: inset 0 0 0 2px rgb(236 227 208 / 28%), 0 4px 12px rgb(28 40 51 / 18%);
+}
+
+html[data-signature="alpine"] .fc-hero > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Drifting diagonal alpine snow flurries behind the chart and figures. */
+html[data-signature="alpine"] .fc-hero::before {
+  content: "";
+  position: absolute;
+  inset: -140px;
+  top: -140px;
+  right: -140px;
+  z-index: 1;
+  background-image: var(--a-snow);
+  color: transparent;
+  font-size: 0;
+  opacity: 0.78;
+  pointer-events: none;
+}
+
+/* Bernina crimson cable car hanging cleanly in the upper sky gap. */
+html[data-signature="alpine"] .fc-hero::after {
+  content: "";
+  position: absolute;
+  top: 47px;
+  right: 120px;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  background: var(--a-gondola) center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* On compact hero cards (Marks & GPA) without a chart, tuck the gondola up. */
+html[data-signature="alpine"] :is(.mk-hero, .gpa-hero)::after {
+  top: 22px;
+  right: 132px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-signature="alpine"] .fc-hero::before {
+    animation: a-snow 15s linear infinite;
+  }
+
+  html[data-signature="alpine"] .fc-hero::after {
+    animation: a-gondola 14s ease-in-out infinite alternate;
+  }
+
+  html[data-signature="alpine"] .fc-hero:not(.gpa-hero) .fc-big {
+    animation: a-reveal 420ms cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  }
+
+  @keyframes a-snow {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-26px, 140px, 0); }
+  }
+
+  @keyframes a-gondola {
+    from { transform: translate3d(-12px, 4.5px, 0); }
+    to { transform: translate3d(14px, -5.2px, 0); }
+  }
+
+  @keyframes a-reveal {
+    from { opacity: 0.35; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* ---- Theme picker preview card, whatever theme is active ---- */
+
+.theme-card[data-signature="alpine"] .theme-preview {
+  background:
+    linear-gradient(#b8292f, #b8292f) left top / 100% 2.5px no-repeat,
+    #ece3d0;
+  border-left: 4px solid #1b3142;
+  padding-top: 7px;
+  box-shadow: inset 0 0 0 1px #c2b396;
+}
+
+.theme-card[data-signature="alpine"] .theme-preview-mark {
+  background: linear-gradient(135deg, #193829 64%, #b8292f 64% 80%, #f7f1e3 80%);
+}

@@ -64,6 +64,12 @@ test("holidays, test weeks, breaks and the days after the last teaching day have
   const reason = (key, context) => A.noClassReason(key, context)?.kind || null;
   assert.equal(reason("2026-10-20"), "holiday");
   assert.equal(A.noClassReason("2026-10-20").label, "Dussehra");
+  assert.equal(reason("2027-01-26"), "holiday");
+  assert.equal(A.noClassReason("2027-01-26").label, "Republic Day");
+  assert.equal(reason("2027-03-10"), "holiday");
+  assert.equal(reason("2027-03-22"), "holiday");
+  assert.equal(reason("2027-04-14"), "holiday");
+  assert.equal(reason("2027-10-29"), "holiday");
   assert.equal(reason("2026-10-13"), "tests");
   assert.equal(reason("2026-10-19"), null);
   assert.equal(reason("2026-11-10"), "break");

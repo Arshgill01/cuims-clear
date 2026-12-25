@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CUIMS Clear",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Faster CUIMS login, attendance and safe-skip counts without opening the portal, and a cleaner LMS.",
   "icons": {
     "16": "icons/icon-16.png",
@@ -63,7 +63,9 @@
       "css": [
         "cuims-tidy.css",
         "founders-cuims.css",
-        "chalk-cuims.css"
+        "chalk-cuims.css",
+        "alpine-cuims.css",
+        "nutcracker-cuims.css"
       ],
       "run_at": "document_start"
     },
@@ -100,7 +102,9 @@
       "css": [
         "lms.css",
         "founders-lms.css",
-        "chalk-lms.css"
+        "chalk-lms.css",
+        "alpine-lms.css",
+        "nutcracker-lms.css"
       ],
       "run_at": "document_start"
     },

@@ -80,7 +80,7 @@ test("both manifests load the tidy layer on CUIMS, after the model it uses", () 
     // Medical Leave cards after it, on the same models.
     assert.deepEqual(entry.js, ["attendance-model.js", "academic-calendar.js", "calendar-export.js", "marks-model.js", "cuims-tidy.js", "duty-leave.js", "medical-leave.js", "lecture-plan.js", "my-courses.js"]);
     // The signature themes' portal styles ride along; each only applies under its signature.
-    assert.deepEqual(entry.css, ["cuims-tidy.css", "founders-cuims.css", "chalk-cuims.css"]);
+    assert.deepEqual(entry.css, ["cuims-tidy.css", "founders-cuims.css", "chalk-cuims.css", "alpine-cuims.css", "nutcracker-cuims.css"]);
     assert.equal(entry.all_frames, undefined, `${build}: top frame only`);
   }
 });
@@ -324,6 +324,43 @@ browserTest(`${label}: the tidy layer orders the week, marks today and now, tota
     });
     await page.waitForFunction(() => !document.querySelector(".cc-tt, .cc-ds"));
     assert.equal(await page.$eval("#grdMain", (grid) => getComputedStyle(grid).display), "table");
+
+    // Result (result.aspx): summary hero, SGPA bars, CGPA target strip, and grade badges.
+    const resultHtml = readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8");
+    const resultPage = await browser.newPage();
+    await resultPage.evaluateOnNewDocument(() => {
+      const listeners = [];
+      globalThis.chrome = {
+        storage: {
+          local: { get: (defaults, cb) => cb({ ...defaults, cuimsTidy: true }) },
+          onChanged: { addListener: (fn) => listeners.push(fn) },
+        },
+      };
+      globalThis.__flip = (value) => listeners.forEach((fn) => fn({ cuimsTidy: { newValue: value } }, "local"));
+    });
+    await resultPage.goto("about:blank");
+    await resultPage.setContent(resultHtml.replace("</head>", `<style>${read("cuims-tidy.css")}</style></head>`));
+    await resultPage.evaluate(read("attendance-model.js"));
+    await resultPage.evaluate(read("marks-model.js"));
+    await resultPage.evaluate((source) => new Function("location", source)(new URL("https://students.cuchd.in/result.aspx")), read("cuims-tidy.js"));
+
+    const resView = await resultPage.evaluate(() => ({
+      hero: document.querySelector(".cc-res-hero")?.textContent || "",
+      bars: [...document.querySelectorAll(".cc-res-bars li")].map((li) => li.textContent),
+      targets: [...document.querySelectorAll(".cc-res-targets li")].map((li) => li.textContent),
+      bands: [...document.querySelectorAll('table[id$="_Repeater1_0"] td.cc-grade-cell')].map((td) => [td.textContent.trim(), td.dataset.ccGradeBand]),
+    }));
+    assert.match(resView.hero, /Semester 2 · latest/);
+    assert.match(resView.hero, /8\.78 SGPA/);
+    assert.match(resView.hero, /CGPA8\.28\+0\.50 from 7\.78/);
+    assert.deepEqual(resView.bars, ["7.78S1", "8.78S2"]);
+    assert.equal(resView.targets.length, 4);
+    assert.match(resView.targets[0], /Keep 8\.28/);
+    assert.deepEqual(resView.bands, [["B+", "ok"], ["A", "good"], ["A+", "good"], ["Qualified", "quiet"]]);
+
+    await resultPage.evaluate(() => globalThis.__flip(false));
+    assert.equal(await resultPage.$eval(".cc-res", (node) => getComputedStyle(node).display), "none");
+    await resultPage.close();
   } finally {
     await browser.close();
   }

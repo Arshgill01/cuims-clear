@@ -133,6 +133,36 @@
     }
 
     const ledger = root.CuimsLedger?.normalize(data.ledger) || null;
+
+    // Optional closing summary when official Result has landed.
+    let ending = null;
+    const M = root.CuimsMarks;
+    const latest = M?.latestSemester?.(data.result);
+    if (latest) {
+      let internalAvg = null;
+      const sessions = Object.values(data.marks?.sessions || {});
+      const matching = sessions
+        .map((session) => ({
+          session,
+          hits: (session?.subjects || []).filter((subject) => latest.courses.some((course) => norm(course.code) === norm(subject.code))).length,
+        }))
+        .sort((a, b) => b.hits - a.hits)[0];
+      const chosen = matching?.hits > 0 ? matching.session : data.marks?.sessions?.[data.marks?.current];
+      if (chosen?.subjects?.length) {
+        const summary = M.summarize(chosen.subjects, { includeSkills: data.includeSkills !== false, plans: data.plans || null });
+        if (summary.counted > 0 && summary.average != null) internalAvg = summary.average;
+      }
+      ending = {
+        sem: latest.sem,
+        sgpa: latest.sgpa,
+        cgpa: latest.cgpa,
+        cgpaDelta: latest.cgpaDelta,
+        credits: latest.credits,
+        allPassed: latest.allPassed,
+        internalAvg,
+      };
+    }
+
     return {
       from: marks[0].day,
       to: marks[marks.length - 1].day,
@@ -153,6 +183,7 @@
       days,
       subjects: subjectRows.sort((a, b) => b.rate - a.rate),
       ledger,
+      ending,
       best: Number(data.best) || 0,
     };
   }
@@ -402,6 +433,35 @@
         ctx.font = font(52, 700);
         ctx.fillText("classes in a row", 64 + w + 24, 1570);
         if (s.perfectWeeks) paragraph(ctx, `${s.perfectWeeks} perfect ${s.perfectWeeks === 1 ? "week" : "weeks"}, not one class missed.`, 80, 1660, W - 160, 44, 60, 500, look.muted);
+      });
+    }
+
+    if (s.ending) {
+      list.push((ctx, i, n) => {
+        const look = looks.paper;
+        const e = s.ending;
+        const gpa2 = (value) => (Math.round(value * 100) / 100).toFixed(2);
+        frame(ctx, look, i, n, soFar);
+        label(ctx, look, "How it ended", 470);
+        bigNumber(ctx, look, gpa2(e.sgpa), "SGPA", 790, 270);
+        paragraph(ctx, `Semester ${e.sem} · ${Math.round(e.credits * 100) / 100} credits${e.allPassed ? " · all cleared" : ""}`, 80, 900, W - 160, 46, 62, 600, look.muted);
+        const rows = [
+          ["ATTENDANCE", fmt1(s.percent)],
+          ...(e.internalAvg != null ? [["WEIGHTED INTERNALS", `${(Math.round(e.internalAvg * 10) / 10).toFixed(1)}%`]] : []),
+          ["CGPA", `${gpa2(e.cgpa)}${e.cgpaDelta != null ? ` (${e.cgpaDelta >= 0 ? "+" : "−"}${Math.abs(Math.round(e.cgpaDelta * 100) / 100).toFixed(2)})` : ""}`],
+        ];
+        let y = 1120;
+        for (const [k, v] of rows) {
+          ctx.fillStyle = look.line;
+          ctx.fillRect(80, y - 54, W - 160, 2);
+          ctx.fillStyle = look.muted;
+          ctx.font = font(30, 800);
+          ctx.fillText(k, 80, y);
+          ctx.fillStyle = look.ink;
+          ctx.font = font(74, 800);
+          ctx.fillText(v, 80, y + 84);
+          y += 190;
+        }
       });
     }
 

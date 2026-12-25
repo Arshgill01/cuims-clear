@@ -328,12 +328,58 @@
     </section>`;
   }
 
+  // Before any class has been held (the start of a semester, 0/0 with a
+  // timetable): show the full-semester skip budget honestly, without an
+  // invented pace or chance.
+  function freshHero(forecast, state) {
+    const result = forecast.overall.result;
+    const goal = forecast.goal;
+    const ratio = goal.overall || goal.subject;
+    const planned = forecast.plan?.planned || 0;
+    const figure = goal.overall
+      ? `<p class="fc-big">${result.budget}<span class="fc-unit"> skips</span></p>
+         <p class="fc-range">of ${result.left} scheduled classes · keeps ${esc(whole(goal.overall))}</p>`
+      : `<p class="fc-big">${result.left}<span class="fc-unit"> classes</span></p>
+         <p class="fc-range">scheduled across ${esc(plural(forecast.subjects.length, "subject"))} · ${esc(whole(goal.subject))} each</p>`;
+    const tightest = !goal.overall
+      ? forecast.subjects.filter((subject) => subject.result?.left).sort((left, right) => left.result.budget - right.result.budget)[0]
+      : null;
+    const cells = [
+      `<div><dt>Classes ahead</dt><dd>${result.left}</dd><p>${forecast.end.days > 0 ? `${forecast.end.weeks} weeks` : "classes over"}</p></div>`,
+      goal.overall
+        ? `<div><dt>Can miss</dt><dd>${result.budget}</dd><p>keeps ${esc(whole(ratio))}</p></div>`
+        : tightest
+          ? `<div><dt>Least room</dt><dd>${Math.max(0, tightest.result.budget)}</dd><p>${esc(tightest.title)}</p></div>`
+          : `<div><dt>Subjects</dt><dd>${forecast.subjects.length}</dd><p>on timetable</p></div>`,
+      goal.overall
+        ? `<div><dt>Must attend</dt><dd>${result.need}</dd><p>of ${result.left} scheduled</p></div>`
+        : `<div><dt>Goal</dt><dd>${esc(whole(goal.subject))}</dd><p>per subject</p></div>`,
+    ];
+    const label = `Fresh semester budget to ${forecast.end.label}: ${result.left} scheduled classes, can miss ${result.budget} for ${whole(ratio)}.`;
+    return `<section class="fc-hero is-good" aria-label="${esc(label)}">
+      <div class="fc-hero-top">
+        <div class="fc-hero-figure">
+          <p class="fc-eyebrow">Semester budget · to ${esc(forecast.end.label)}${planned ? ` · with ${plural(planned, "planned skip")}` : ""}</p>
+          ${figure}
+        </div>
+        <div class="fc-verdict" role="status">
+          <span class="fc-verdict-icon" aria-hidden="true">${STATE_ICON.good}</span>
+          <strong>Fresh slate</strong>
+          <span>0 classes held yet</span>
+        </div>
+      </div>
+      <dl class="fc-stats">${cells.join("")}</dl>
+      ${endControl(forecast, state.calendar)}
+    </section>`;
+  }
+
   function hero(forecast, state) {
     const overall = forecast.overall;
     const result = overall.result;
     if (!forecast.timetableKnown) return waitingHero(forecast, state);
     if (forecast.end.days < 0 || (forecast.end.days === 0 && result && !result.left)) return endedHero(forecast, state);
     if (!result) return "";
+    if (overall.delivered === 0 && result.left > 0) return freshHero(forecast, state);
     const verdict = heroVerdict(forecast);
     const planned = forecast.plan?.planned || 0;
     const label = `Overall attendance ${forecast.historyFrom ? `from ${forecast.historyFrom} ` : ""}to now, ${pct(overall.now)}, and the forecast to ${forecast.end.label}: about ${pct(result.mid)}, likely ${pct(result.low)} to ${pct(result.high)}, ${pct(result.best)} if you attend every class.`;
@@ -479,6 +525,18 @@
   function subjectDetail(subject, forecast) {
     const result = subject.result;
     const goal = forecast.goal;
+    if (subject.delivered === 0 && result && result.left > 0) {
+      const facts = [
+        ["Scheduled", String(result.left), `to ${forecast.end.label}`],
+        ["Must attend", String(result.need), `for ${whole(goal.subject)}`],
+        ["Can miss", String(Math.max(0, result.budget)), `keeps ${whole(goal.subject)}`],
+      ];
+      const pace = subject.perWeek ? ` Spread out: ${esc(pacing(subject.perWeek))}.` : "";
+      return `<div class="fc-detail" id="fc-detail-${esc(api.normCode(subject.code))}">
+        <dl class="fc-facts">${facts.map(([name, value, small]) => `<div><dt>${esc(name)}</dt><dd>${esc(value)}</dd><p>${esc(small)}</p></div>`).join("")}</dl>
+        <p class="fc-note">No classes held yet. Once attendance posts, this tracks your pace.${pace}</p>
+      </div>`;
+    }
     const facts = [];
     facts.push(["Now", `${pct(subject.now)}`, `${subject.attended}/${subject.delivered}`]);
     if (result) {
@@ -510,20 +568,29 @@
       </div></li>`;
     }
     const result = subject.result;
-    const state = chanceState(result);
+    const fresh = subject.delivered === 0 && Boolean(result && result.left > 0);
+    const state = fresh ? "good" : chanceState(result);
     const open = expanded === subject.code;
     const chance = result && result.left ? (result.reachable ? chanceText(result.chance) : "—") : "";
     const finish = result && result.left ? `≈${pct(result.mid, 0)}` : pct(subject.now);
+    const figures = fresh
+      ? `<span class="fc-s-end">${esc(plural(result.left, "class"))}</span>`
+      : `<span class="fc-s-now">${esc(pct(subject.now))}</span><span class="fc-arrow" aria-label="heading for">→</span><span class="fc-s-end">${esc(finish)}</span>`;
+    const badge = fresh
+      ? `<span class="fc-chance is-good">${esc(plural(Math.max(0, result.budget), "skip"))}</span>`
+      : chance
+        ? `<span class="fc-chance is-${state}"><span aria-hidden="true">${STATE_ICON[state]}</span> ${esc(chance)}<span class="sr-only"> chance of ${esc(whole(forecast.goal.subject))}</span></span>`
+        : "";
     return `<li class="fc-subject is-${state}${open ? " is-open" : ""}">
       <button type="button" class="fc-subject-head" data-subject="${esc(subject.code)}" aria-expanded="${open}" aria-controls="fc-detail-${esc(api.normCode(subject.code))}">
         <span class="fc-s-top">
           <span class="fc-s-title">${esc(subject.title)}</span>
-          <span class="fc-s-figures"><span class="fc-s-now">${esc(pct(subject.now))}</span><span class="fc-arrow" aria-label="heading for">→</span><span class="fc-s-end">${esc(finish)}</span></span>
+          <span class="fc-s-figures">${figures}</span>
         </span>
         ${result ? pips(result) : ""}
         <span class="fc-s-bottom">
           <span class="fc-s-line">${esc(subjectLine(subject, forecast.goal))}</span>
-          ${chance ? `<span class="fc-chance is-${state}"><span aria-hidden="true">${STATE_ICON[state]}</span> ${esc(chance)}<span class="sr-only"> chance of ${esc(whole(forecast.goal.subject))}</span></span>` : ""}
+          ${badge}
         </span>
       </button>
       ${open ? subjectDetail(subject, forecast) : ""}

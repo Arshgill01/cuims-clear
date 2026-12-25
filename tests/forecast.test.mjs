@@ -285,6 +285,34 @@ test("no attendance yet: the tab explains itself and points to Attendance", () =
   assert.match(html, /data-goto="attendance"/);
 });
 
+test("start of semester (0/0 with timetable): includes scheduled subjects and shows a fresh skip budget", () => {
+  // Sunday 3 Jan 2027, evening before Even-2027 starts on Mon 4 Jan 2027.
+  const preSem = campusTime("2027-01-03", 19, 0);
+  const snap = {
+    fetchedAt: preSem.toISOString(),
+    marksDay: "2027-01-03",
+    slots: A.parseTimetable(TIMETABLE_HTML),
+    subjects: [
+      { code: "24CST-302", title: "Computer Networks", attended: 0, delivered: 0 },
+      { code: "24CSP-305", title: "Competitive Coding-II", attended: 0, delivered: 0 },
+      { code: "24CSI-399", title: "Zero-Slot Seminar", attended: 0, delivered: 0 },
+    ],
+  };
+  const view = A.buildForecast(snap, null, preSem, { goal: "standard", calendar: "cu" });
+  assert.ok(view);
+  // Subjects with timetable slots are included; a 0/0 course without slots stays out.
+  assert.deepEqual(view.subjects.map((subject) => subject.code).sort(), ["24CSP-305", "24CST-302"]);
+  assert.ok(view.overall.result.left > 0);
+  assert.ok(view.overall.result.budget > 0);
+  assert.equal(view.overall.result.need + view.overall.result.budget, view.overall.result.left);
+  const html = A.renderForecast(view, { now: preSem, expanded: "24CST-302" });
+  assert.match(html, /Fresh slate/);
+  assert.match(html, /Semester budget/);
+  assert.match(html, /0 classes held yet/);
+  assert.match(html, /No classes held yet/);
+  assert.doesNotMatch(html, /NaN|undefined|Infinity|chance of/);
+});
+
 test("the strict goal reports subjects on track instead of an overall chance", () => {
   const view = forecast({ goal: "strict" });
   const html = A.renderForecast(view, { now: NOW });

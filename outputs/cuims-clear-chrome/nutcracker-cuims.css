@@ -1,0 +1,103 @@
+/* ---- Nutcracker Suite on CUIMS ----
+   The Hussar clockwork toyshop and opera box on the portal: full-width
+   scarlet-gold-teal regimental braid below the header, interlocking brass
+   gears in the open header gap, walnut-and-brass sidebar, riveted shortcut
+   tiles, and brass-framed portlets with bold playbill serif headers.
+   cuims-theme.js sets data-cc-signature="nutcracker" only while this theme
+   restyles CUIMS. */
+
+html[data-cc-signature="nutcracker"] {
+  --n-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 8px, #f3cb68 8px 11px, #152a36 11px 18px, #f3cb68 18px 21px);
+  --n-gears: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='70' viewBox='0 0 120 70'%3E%3Cg transform='translate(74,35)' stroke='%23f3cb68' stroke-opacity='.22' fill='none'%3E%3Ccircle r='24' stroke-dasharray='4 3' stroke-width='1.2'/%3E%3Ccircle r='18' stroke-width='1'/%3E%3Cline x1='-18' y1='0' x2='18' y2='0'/%3E%3Cline x1='0' y1='-18' x2='0' y2='18'/%3E%3Ccircle r='3.5' fill='%23f3cb68' fill-opacity='.25'/%3E%3C/g%3E%3Cg transform='translate(36,42)' stroke='%23f3cb68' stroke-opacity='.17' fill='none'%3E%3Ccircle r='15' stroke-dasharray='3.5 2.5' stroke-width='1'/%3E%3Ccircle r='10.5'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* Full-width Hussar regimental braid below the fixed header. */
+html[data-cc-signature="nutcracker"] body::before {
+  content: "";
+  position: fixed;
+  top: 72px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 2147482000;
+  pointer-events: none;
+  background: var(--n-braid);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 45%);
+}
+
+html[data-cc-signature="nutcracker"] header#header {
+  background-image: var(--n-gears) !important;
+  background-repeat: no-repeat !important;
+  background-position: 62% center !important;
+  box-shadow: 0 4px 18px rgb(0 0 0 / 46%) !important;
+}
+
+html[data-cc-signature="nutcracker"] #uims_sidebar {
+  box-shadow: inset -2px 0 0 #96722d, inset -4px 0 0 rgb(243 203 104 / 24%) !important;
+}
+
+html[data-cc-signature="nutcracker"] #menu-content a.cc-here {
+  box-shadow: inset 4px 0 0 #c9382e, inset 5px 0 0 #f3cb68 !important;
+}
+
+/* Brass-riveted shortcut plaques; CU LMS in lacquered Nutcracker scarlet. */
+html[data-cc-signature="nutcracker"] #short_links .shortLinks__item > a {
+  border-radius: 8px !important;
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 40%), inset 0 2px 0 rgb(243 203 104 / 16%), 0 6px 16px rgb(0 0 0 / 32%) !important;
+}
+
+html[data-cc-signature="nutcracker"] #short_links .shortLinks__item:nth-child(4) > a {
+  border-color: transparent !important;
+  box-shadow: inset 0 0 0 1.5px #f3cb68, 0 0 16px rgb(201 56 46 / 30%), 0 6px 18px rgb(0 0 0 / 36%) !important;
+}
+
+/* Dashboard portlets & bold playbill serif headers. */
+html[data-cc-signature="nutcracker"] .portlet,
+html[data-cc-signature="nutcracker"] .card.dashboard-card {
+  border-radius: 8px !important;
+  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 34%), inset 0 3px 0 rgb(201 56 46 / 68%), 0 8px 22px rgb(0 0 0 / 36%) !important;
+}
+
+html[data-cc-signature="nutcracker"] h3.portlet-caption {
+  padding-bottom: 9px !important;
+  border-bottom: 1px solid rgb(217 168 67 / 32%) !important;
+  font-family: var(--n-serif) !important;
+  font-size: 16px !important;
+  font-weight: 700 !important;
+}
+
+html[data-cc-signature="nutcracker"] h3.portlet-caption::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #c9382e;
+  box-shadow: 0 0 0 1.5px #f3cb68;
+  vertical-align: 1px;
+}
+
+html[data-cc-signature="nutcracker"] :is(.inner-wrapper .form_header, .inner-wrapper h1, .inner-wrapper h2.page-title) {
+  padding-bottom: 8px !important;
+  border-bottom: 0 !important;
+  background: var(--n-braid) left bottom / 100% 3px no-repeat !important;
+  font-family: var(--n-serif) !important;
+  font-weight: 700 !important;
+}
+
+/* Tidied CUIMS cards (timetable, date sheet, Marks View, Result). */
+html[data-cc-signature="nutcracker"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-ds-exam, .cc-mk-subject, .cc-class) {
+  border-radius: 8px !important;
+  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 34%) !important;
+}
+
+html[data-cc-signature="nutcracker"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero) {
+  box-shadow: inset 0 0 0 1px rgb(243 203 104 / 45%), inset 0 3.5px 0 #c9382e !important;
+}
+
+html[data-cc-signature="nutcracker"] .cc-mk-meter i {
+  background-image: repeating-linear-gradient(90deg, rgb(255 245 212 / 36%) 0 1.5px, transparent 1.5px 5px) !important;
+}

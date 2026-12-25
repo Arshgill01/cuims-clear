@@ -14,6 +14,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  packages:
+    name: Parity, lint & package sanity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Static sync, manifest & metadata parity
+        run: node scripts/check-sync.mjs
+      - name: No new whitespace errors
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
+          git diff --check "${{ github.event.pull_request.base.sha }}" HEAD -- . ':!tests/fixtures' ':!outputs/dist'
+      - name: web-ext lint (Firefox build)
+        run: npx --yes web-ext@10.8.0 lint --source-dir outputs/cuims-clear-firefox --ignore-files amo-metadata.json
+      - name: Dry-build store zips & validate archive contents
+        run: SKIP_TESTS=1 sh scripts/package.sh
+      - name: Verify publish scripts (dry-run)
+        run: |
+          node scripts/publish-cws.mjs --dry-run
+          node scripts/publish-amo.mjs --dry-run
+
   unit:
     name: Unit tests
     runs-on: ubuntu-24.04
@@ -27,44 +53,14 @@ jobs:
       - run: npm ci
       - run: npm test
 
-  packages:
-    name: Packages stay in step
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Chrome build matches the Firefox source
-        run: |
-          npm run sync
-          if ! git diff --quiet -- outputs/cuims-clear-chrome; then
-            echo "::error::outputs/cuims-clear-chrome differs from the Firefox source. Run npm run sync and commit."
-            git --no-pager diff --stat -- outputs/cuims-clear-chrome
-            exit 1
-          fi
-      - name: Both manifests carry the same version
-        run: |
-          node -e '
-            const ff = require("./outputs/cuims-clear-firefox/manifest.json").version;
-            const ch = require("./outputs/cuims-clear-chrome/manifest.json").version;
-            if (ff !== ch) { console.error(`::error::Firefox ${ff} and Chrome ${ch} manifests differ`); process.exit(1); }
-            console.log(`Both builds are ${ff}`);
-          '
-      - name: No new whitespace errors
-        if: github.event_name == 'pull_request'
-        run: |
-          git fetch --no-tags --depth=1 origin "${{ github.event.pull_request.base.sha }}"
-          git diff --check "${{ github.event.pull_request.base.sha }}" HEAD -- . ':!tests/fixtures' ':!outputs/dist'
-      - name: web-ext lint (Firefox build)
-        run: npx --yes web-ext@10.8.0 lint --source-dir outputs/cuims-clear-firefox
-
   browsers:
-    name: Real-browser tests
+    name: Real-browser suite (${{ matrix.browser }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,26 +69,36 @@ jobs:
           cache: npm
       - run: npm ci
       # Ubuntu 24.04 restricts unprivileged user namespaces, which Chrome's sandbox needs.
-      - name: Allow the Chrome sandbox
+      - name: Allow browser sandbox
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - name: Locate browsers
+      - name: Locate ${{ matrix.browser }}
         run: |
-          chrome="$(command -v google-chrome || true)"
-          firefox="$(command -v firefox || true)"
-          if [ -z "$chrome" ] || [ -z "$firefox" ]; then
-            echo "::error::Chrome or Firefox is missing from the runner; browser tests would silently skip."
+          if [ "${{ matrix.browser }}" = "chrome" ]; then
+            bin="$(command -v google-chrome || true)"
+            var="CHROME_BIN"
+          else
+            bin="$(command -v firefox || true)"
+            var="FIREFOX_BIN"
+          fi
+          if [ -z "$bin" ]; then
+            echo "::error::${{ matrix.browser }} binary missing from runner; tests would silently skip."
             exit 1
           fi
-          echo "CHROME_BIN=$chrome" >> "$GITHUB_ENV"
-          echo "FIREFOX_BIN=$firefox" >> "$GITHUB_ENV"
-          "$chrome" --version
-          "$firefox" --version
-      - run: npm test
-      - name: Keep screenshots from failed runs
-        if: failure()
+          echo "$var=$bin" >> "$GITHUB_ENV"
+          "$bin" --version
+      - name: Run test suite in ${{ matrix.browser }}
+        run: npm test
+      - name: Run exhaustive popup & portal audit in ${{ matrix.browser }}
+        run: node scripts/browser-audit.mjs --browser "${{ matrix.browser }}" --out "work/e2e/results/audit-${{ matrix.browser }}"
+      - name: Run UX & Forecast browser harnesses in ${{ matrix.browser }}
+        run: |
+          node work/e2e/ux-browsers.mjs "${{ matrix.browser }}" "outputs/cuims-clear-${{ matrix.browser }}"
+          node work/e2e/forecast-browsers.mjs "${{ matrix.browser }}" "outputs/cuims-clear-${{ matrix.browser }}"
+      - name: Upload audit report & screenshots
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: browser-screenshots
+          name: browser-audit-${{ matrix.browser }}
           path: work/e2e/results/
           if-no-files-found: ignore
-          retention-days: 7
+          retention-days: 14

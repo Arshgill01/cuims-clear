@@ -1,0 +1,225 @@
+name: Release & Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "Stores to publish to"
+        type: choice
+        default: both
+        options:
+          - both
+          - chrome
+          - firefox
+          - none
+      dry_run:
+        description: "Dry run (verify, build zips & validate publish config without submitting)"
+        type: boolean
+        default: false
+      cws_publish_type:
+        description: "Chrome Web Store publish mode"
+        type: choice
+        default: DEFAULT_PUBLISH
+        options:
+          - DEFAULT_PUBLISH
+          - STAGED_PUBLISH
+          - UPLOAD_ONLY
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Full verification gate (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: true
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-sync.mjs
+      - name: web-ext lint
+        if: matrix.browser == 'firefox'
+        run: npx --yes web-ext@10.8.0 lint --source-dir outputs/cuims-clear-firefox --ignore-files amo-metadata.json
+      - name: Allow browser sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Locate ${{ matrix.browser }}
+        run: |
+          if [ "${{ matrix.browser }}" = "chrome" ]; then
+            bin="$(command -v google-chrome || true)"
+            var="CHROME_BIN"
+          else
+            bin="$(command -v firefox || true)"
+            var="FIREFOX_BIN"
+          fi
+          [ -n "$bin" ] || { echo "::error::Missing ${{ matrix.browser }}"; exit 1; }
+          echo "$var=$bin" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: node scripts/browser-audit.mjs --browser "${{ matrix.browser }}" --out "work/e2e/results/audit-${{ matrix.browser }}"
+      - run: |
+          node work/e2e/ux-browsers.mjs "${{ matrix.browser }}" "outputs/cuims-clear-${{ matrix.browser }}"
+          node work/e2e/forecast-browsers.mjs "${{ matrix.browser }}" "outputs/cuims-clear-${{ matrix.browser }}"
+
+  build:
+    name: Package store zips
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: meta
+        run: |
+          ver="$(node -p "require('./outputs/cuims-clear-firefox/manifest.json').version")"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "Building release v$ver"
+      - run: SKIP_TESTS=1 sh scripts/package.sh
+      - name: Upload store zips
+        uses: actions/upload-artifact@v4
+        with:
+          name: cuims-clear-v${{ steps.meta.outputs.version }}
+          path: |
+            outputs/dist/cuims-clear-chrome-${{ steps.meta.outputs.version }}.zip
+            outputs/dist/cuims-clear-firefox-${{ steps.meta.outputs.version }}.zip
+            outputs/dist/SHA256SUMS.txt
+          retention-days: 30
+
+  github-release:
+    name: GitHub Release
+    needs: build
+    if: inputs.dry_run == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuims-clear-v${{ needs.build.outputs.version }}
+          path: outputs/dist
+      - name: Create or update GitHub Release v${{ needs.build.outputs.version }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const amo = JSON.parse(fs.readFileSync("outputs/cuims-clear-firefox/amo-metadata.json", "utf8"));
+            fs.writeFileSync("/tmp/release-notes.md", amo.version.release_notes["en-US"].trim() + "\n");
+          '
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              "outputs/dist/cuims-clear-chrome-${VERSION}.zip" \
+              "outputs/dist/cuims-clear-firefox-${VERSION}.zip" \
+              "outputs/dist/SHA256SUMS.txt" --clobber
+          else
+            gh release create "$TAG" \
+              "outputs/dist/cuims-clear-chrome-${VERSION}.zip" \
+              "outputs/dist/cuims-clear-firefox-${VERSION}.zip" \
+              "outputs/dist/SHA256SUMS.txt" \
+              --title "CUIMS Clear ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi
+
+  publish-chrome:
+    name: Publish to Chrome Web Store
+    needs: build
+    if: inputs.targets == 'both' || inputs.targets == 'chrome'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: cuims-clear-v${{ needs.build.outputs.version }}
+          path: outputs/dist
+      - name: Detect Chrome Web Store auth mode
+        id: auth-mode
+        env:
+          CWS_WIF_PROVIDER: ${{ secrets.CWS_WIF_PROVIDER }}
+          CWS_SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+        run: |
+          if [ -n "$CWS_WIF_PROVIDER" ] && [ -n "$CWS_SERVICE_ACCOUNT" ]; then
+            echo "use_oidc=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "use_oidc=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Authenticate to Google Cloud via GitHub OIDC
+        id: gcp-auth
+        if: steps.auth-mode.outputs.use_oidc == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.CWS_WIF_PROVIDER }}
+          service_account: ${{ secrets.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+      - name: Upload & submit Chrome Web Store package
+        env:
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ secrets.CWS_ITEM_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.gcp-auth.outputs.access_token }}
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          args="--publish-type ${{ inputs.cws_publish_type }}"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args="$args --dry-run"; fi
+          node scripts/publish-cws.mjs $args
+      - name: Summary
+        run: |
+          echo "### Chrome Web Store (v${{ needs.build.outputs.version }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Auth: \`${{ steps.auth-mode.outputs.use_oidc == 'true' && 'GitHub OIDC + Service Account' || 'fallback credentials' }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: \`${{ inputs.dry_run && 'dry-run' || inputs.cws_publish_type }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Dashboard: https://chrome.google.com/webstore/devconsole" >> "$GITHUB_STEP_SUMMARY"
+
+  publish-firefox:
+    name: Publish to Firefox AMO
+    needs: build
+    if: inputs.targets == 'both' || inputs.targets == 'firefox'
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Submit listed package to AMO
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          args=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args="--dry-run"; fi
+          node scripts/publish-amo.mjs $args
+      - name: Summary
+        run: |
+          echo "### Firefox AMO (v${{ needs.build.outputs.version }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: \`${{ inputs.dry_run && 'dry-run' || 'listed submission' }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Dashboard: https://addons.mozilla.org/en-US/developers/addon/cuims-clear/versions" >> "$GITHUB_STEP_SUMMARY"

@@ -33,6 +33,12 @@
   // What the What's new card lists, by version. A version with no entry
   // shows no card.
   const NOTES = {
+    "1.3.0": [
+      "Two holiday signature themes for everyone on the Theme tab: St. Moritz 1928 (light) and Nutcracker Suite (dark), across the popup, CUIMS, LMS, and toolbar icon.",
+      "A new Result tab under Marks: unseal new semester results one subject at a time (or all at once), compare your GPA calculator call against CUIMS, see your weighted internals beside final grades, and save a privacy-safe Result Slip with UID and name stripped.",
+      "CUIMS's Result page gets a clean summary with SGPA bars, next-semester CGPA targets, and grade badges. Semester Wrapped adds a closing 'How it ended' card once results are in.",
+      "Even-2027 readiness: 2027 holidays in the calendar, full-semester skip budgets on Forecast before classes begin, and winter snow in Proxy Run.",
+    ],
     "1.2.0": [
       "A GPA calculator on the Marks tab: pick the grade you expect in each subject for your SGPA, the CGPA it leaves, and the SGPA a target CGPA needs. Your CGPA comes from CUIMS's Result, and each course's credits from its lecture plan on My Courses.",
       "Marks weighted by each course's own scheme: read the lecture plans on CUIMS's My Courses page and every assessment counts at the weight its plan gives it.",

@@ -22,11 +22,29 @@
       },
     },
     {
+      // St. Moritz 1928: vintage Swiss winter railway poster. Warm chamois
+      // lithograph paper, Glacier Prussian Blue poster frame, Bernina red
+      // enamel and deep Alpine spruce.
+      // signature: alpine.css, alpine-cuims.css, alpine-lms.css and toolbar icon.
+      id: "st-moritz", name: "St. Moritz 1928", scheme: "light", signature: "alpine", fresh: true,
+      canvas: "#ece3d0", surface: "#f7f1e3", ink: "#1c2833", muted: "#54626e", line: "#d5c9b1", lineStrong: "#b3a386",
+      accent: "#b8292f", good: "#236b48", warn: "#b86b14", bad: "#c2272d", brandBg: "#193829", brandInk: "#f7f1e3",
+    },
+    {
+      // Nutcracker Suite: Christmas Eve clockwork toyshop and gilded opera
+      // box. Restful Hussar Prussian teal, oiled walnut and brass rail,
+      // Nutcracker scarlet lacquer and crimson velvet stage hero.
+      // signature: nutcracker.css, nutcracker-cuims.css, nutcracker-lms.css and toolbar icon.
+      id: "nutcracker", name: "Nutcracker Suite", scheme: "dark", signature: "nutcracker", fresh: true,
+      canvas: "#0e1d26", surface: "#152a36", ink: "#f5eedc", muted: "#95b0be", line: "#244252", lineStrong: "#3b657a",
+      accent: "#c9382e", good: "#68cc96", warn: "#ebb14d", bad: "#f0685e", brandBg: "#421318", brandInk: "#f3cb68",
+    },
+    {
       // Last Bench: exam season's classroom. Chalk on a slate-green board in
       // a dark wooden frame; yellow, mint and pink chalk carry the meaning.
       // signature: changes more than colours (chalk.css, chalk-cuims.css,
       // chalk-lms.css and the toolbar icon read it).
-      id: "last-bench", name: "Last Bench", scheme: "dark", signature: "chalk", fresh: true,
+      id: "last-bench", name: "Last Bench", scheme: "dark", signature: "chalk",
       canvas: "#233129", surface: "#2a3a31", ink: "#eef0e6", muted: "#aab8ab", line: "#3d5146", lineStrong: "#5f7568",
       accent: "#f3d46a", good: "#9fe0a8", warn: "#f6b26b", bad: "#f4909f", brandBg: "#1a241f", brandInk: "#f3d46a",
     },
@@ -430,12 +448,102 @@ html[data-cc-theme].cc-lms-pending{background:${t.canvas} !important}`;
     return ctx.getImageData(0, 0, size, size);
   }
 
+  // St. Moritz 1928's icon: Alpine spruce shield with Bernina crimson and
+  // chamois corner bands, framed in cream enamel.
+  function drawAlpine(size, t, Canvas) {
+    const canvas = new Canvas(size, size);
+    const ctx = canvas.getContext("2d");
+    const s = size / 96;
+    const round = (x, y, w, h, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    };
+    ctx.save();
+    round(0, 0, size, size, 20 * s);
+    ctx.clip();
+    ctx.fillStyle = t.brandBg;
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#b8292f";
+    ctx.beginPath();
+    ctx.moveTo(56 * s, 96 * s);
+    ctx.lineTo(96 * s, 56 * s);
+    ctx.lineTo(96 * s, 78 * s);
+    ctx.lineTo(78 * s, 96 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = t.canvas;
+    ctx.beginPath();
+    ctx.moveTo(78 * s, 96 * s);
+    ctx.lineTo(96 * s, 78 * s);
+    ctx.lineTo(96 * s, 96 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = t.surface;
+    ctx.lineWidth = Math.max(1, 3.5 * s);
+    round(ctx.lineWidth / 2, ctx.lineWidth / 2, size - ctx.lineWidth, size - ctx.lineWidth, 19 * s);
+    ctx.stroke();
+    ctx.fillStyle = t.brandInk;
+    for (const [x1, x2, x3, x4] of [[24, 41, 53, 36], [47, 64, 76, 59]]) {
+      ctx.beginPath();
+      ctx.moveTo(x1 * s, 68 * s);
+      ctx.lineTo(x2 * s, 30 * s);
+      ctx.lineTo(x3 * s, 30 * s);
+      ctx.lineTo(x4 * s, 68 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return ctx.getImageData(0, 0, size, size);
+  }
+
+  // Nutcracker Suite's icon: ivory porcelain drumhead ringed in Nutcracker
+  // scarlet and spun brass, with scarlet slashes.
+  function drawNutcracker(size, t, Canvas) {
+    const canvas = new Canvas(size, size);
+    const ctx = canvas.getContext("2d");
+    const c = size / 2;
+    const s = size / 96;
+    const r = c - Math.max(1, size * 0.04);
+    ctx.fillStyle = "#fbf6e8";
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = t.accent;
+    ctx.lineWidth = Math.max(1.4, size * 0.11);
+    ctx.beginPath();
+    ctx.arc(c, c, r - ctx.lineWidth * 0.65, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#d9a843";
+    ctx.lineWidth = Math.max(1, size * 0.06);
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#b52a22";
+    for (const [x1, x2, x3, x4] of [[24, 41, 53, 36], [47, 64, 76, 59]]) {
+      ctx.beginPath();
+      ctx.moveTo(x1 * s, 68 * s);
+      ctx.lineTo(x2 * s, 30 * s);
+      ctx.lineTo(x3 * s, 30 * s);
+      ctx.lineTo(x4 * s, 68 * s);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return ctx.getImageData(0, 0, size, size);
+  }
+
   // The toolbar icon: the "//" mark in the theme's brand colours.
   function drawIcon(size, id, Canvas = root.OffscreenCanvas) {
     const t = tokens(id);
     if (t.signature === "founders") return drawStamp(size, t, Canvas);
     if (t.signature === "black") return drawStamp(size, t, Canvas, { paper: "#1a1714", ink: "#e2bd62" });
     if (t.signature === "chalk") return drawChalk(size, t, Canvas);
+    if (t.signature === "alpine") return drawAlpine(size, t, Canvas);
+    if (t.signature === "nutcracker") return drawNutcracker(size, t, Canvas);
     const canvas = new Canvas(size, size);
     const ctx = canvas.getContext("2d");
     const s = size / 96;

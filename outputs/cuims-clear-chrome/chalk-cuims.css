@@ -29,7 +29,7 @@ html[data-cc-signature="chalk"] :is(.inner-wrapper .form_header, .inner-wrapper 
   background: var(--k-under) left bottom / 100% 7px no-repeat !important;
 }
 
-html[data-cc-signature="chalk"] :is(.cc-mk-subject, .cc-class, .cc-ds-exam, .cc-mk-hero, .cc-tt-hero) {
+html[data-cc-signature="chalk"] :is(.cc-mk-subject, .cc-class, .cc-ds-exam, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-tt-hero) {
   border: 1px solid transparent !important;
   border-image: var(--k-box) 10 / 10px / 0 stretch !important;
   border-radius: 4px !important;

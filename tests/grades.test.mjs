@@ -5,11 +5,12 @@ import { readFileSync } from "node:fs";
 import { fakeCuims, memoryStorage, TIMETABLE_HTML } from "./fake-cuims.mjs";
 import { contentSource } from "./content-source.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "gpa-view.js", "attendance-client.js", "attendance-daemon.js"];
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "gpa-view.js", "result-view.js", "attendance-client.js", "attendance-daemon.js"];
 const context = vm.createContext({ URL, URLSearchParams, Headers, AbortSignal, TextEncoder, Intl, Date, Math, JSON, console, setTimeout });
 for (const name of FILES) vm.runInContext(readFileSync(new URL(`../outputs/cuims-clear-firefox/${name}`, import.meta.url), "utf8"), context, { filename: name });
 const A = context.CuimsAttendance;
 const M = context.CuimsMarks;
+const R = context.CuimsResultView;
 const fixture = (name) => readFileSync(new URL(`./fixtures/cuims/${name}`, import.meta.url), "utf8");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const near = (actual, expected, label = "") => assert.ok(Math.abs(actual - expected) < 0.005, `${label} ${actual} ≠ ${expected}`);
@@ -157,4 +158,119 @@ test("every course in the real Marks View fixtures gets its type, and each says 
   const html = A.renderMarks({ current: "26271", sessions: { 26271: { label: "CurrentSession-26271", savedAt: 1, subjects: current } } }, {});
   assert.match(html, /class="mk-guess"/);
   assert.match(html, /class="mk-scheme">Theory: CU&#39;s internal 40|class="mk-scheme">Theory: CU's internal 40/);
+});
+
+test("latestSemester, comparePrediction, and internalsDecoder compute result diffs and relative-grading rows", () => {
+  const result = M.parseResultPage(fixture("result.html"));
+  const latest = plain(M.latestSemester(result));
+  assert.equal(latest.sem, 2);
+  assert.equal(latest.sgpa, 8.78);
+  assert.equal(latest.cgpa, 8.28);
+  near(latest.cgpaBefore, 7.78, "prior CGPA");
+  near(latest.cgpaDelta, 0.5, "CGPA delta");
+  assert.equal(latest.allPassed, true);
+  assert.equal(M.gradeBand("A+"), "good");
+  assert.equal(M.gradeBand("B+"), "ok");
+  assert.equal(M.gradeBand("C"), "warn");
+  assert.equal(M.gradeBand("F"), "bad");
+  assert.equal(M.gradeBand("Qualified"), "quiet");
+
+  // Match by code and by title; Qualified is skipped.
+  const calc = {
+    rows: [
+      { code: "24CSH-103", title: "Data Structures", credits: "4", grade: "B" },
+      { code: "", title: "Digital Electronics", credits: "3", grade: "A" },
+      { code: "24CSP-105", title: "Programming Lab", credits: "2", grade: "A" },
+    ],
+  };
+  const diff = plain(M.comparePrediction(calc, latest));
+  assert.equal(diff.matched, 3);
+  assert.equal(diff.exact, 1);
+  assert.equal(diff.higher, 2);
+  assert.equal(diff.lower, 0);
+  assert.ok(diff.sgpaDelta > 0);
+  assert.equal(diff.bestSurprise.code, "24CSH-103");
+  assert.equal(M.comparePrediction({ rows: [{ code: "99XXX-999", title: "Unrelated", credits: "4", grade: "A" }] }, latest), null);
+
+  // Internals decoder finds the matching session even when it is not current.
+  const marksSaved = {
+    current: "26272",
+    sessions: {
+      26272: { label: "CurrentSession-26272", subjects: [{ code: "24CST-401", title: "Compilers", items: [item("MST-1", 20, 15)] }] },
+      26271: {
+        label: "PreviousSession-26271",
+        subjects: [
+          { code: "24CSH-103", title: "Data Structures", items: [item("MST-1", 20, 14), item("Assignment", 10, 8)] },
+          { code: "24CST-104", title: "Digital Electronics", items: [item("MST-1", 20, 19), item("Assignment", 10, 9)] },
+        ],
+      },
+    },
+  };
+  const decoded = plain(M.internalsDecoder(marksSaved, latest));
+  assert.equal(decoded.length, 2);
+  assert.equal(decoded[0].code, "24CST-104", "sorted highest internal percent first");
+  assert.equal(decoded[0].grade, "A");
+  assert.equal(decoded[1].code, "24CSH-103");
+  assert.equal(decoded[1].grade, "B+");
+});
+
+test("Result view: unseal hides grades until opened, Traffic Shield calms portal-busy, and slipPayload strips UID and obeys privacy modes", () => {
+  const result = { ...M.parseResultPage(fixture("result.html")), savedAt: Date.now() - 120_000 };
+  const latest = M.latestSemester(result);
+
+  // Sealed: no spoiler of SGPA, CGPA, or grades.
+  assert.equal(R.hasUnsealed(result, { seenSem: 1 }), true);
+  assert.equal(R.hasUnsealed(result, { seenSem: 2 }), false);
+  const sealedHtml = R.renderResult(result, { reveal: { seenSem: 1, unsealingSem: 0, revealed: [] } });
+  assert.match(sealedHtml, /Semester 2 result is out/);
+  assert.match(sealedHtml, /data-result-unseal="step"/);
+  assert.doesNotMatch(sealedHtml, /8\.78|8\.28|Data Structures/);
+  assert.match(R.renderSealedNotice(result, { seenSem: 1 }), /Semester 2 result is out/);
+  assert.doesNotMatch(A.gpaTeaser(result, { sealed: true }), /8\.28/);
+
+  // Step-by-step unsealing reveals only tapped courses and updates running SGPA.
+  const stepHtml = R.renderResult(result, { reveal: { seenSem: 1, unsealingSem: 2, revealed: [0] } });
+  assert.match(stepHtml, /1 of 4 revealed/);
+  assert.match(stepHtml, /8\.00/, "running SGPA for B+ alone is 8.00");
+  assert.match(stepHtml, /data-result-flip="1"/);
+  assert.doesNotMatch(stepHtml, /8\.78/);
+
+  // Traffic Shield on portal-busy / page-limit.
+  const shieldHtml = R.renderWatch(result, { error: "CUIMS is busy.", code: "portal-busy", nextRefreshAt: Date.now() + 180_000, now: new Date() });
+  assert.match(shieldHtml, /CUIMS is busy right now/);
+  assert.match(shieldHtml, /Play Proxy Run while you wait/);
+
+  // Revealed: hero, prediction diff, decoder, slip card, earlier semesters, and XSS escaped.
+  const xssResult = structuredClone(result);
+  xssResult.semesters[1].courses[0].title = "<img src=x>";
+  const revealedHtml = R.renderResult(xssResult, {
+    reveal: { seenSem: 2, unsealingSem: 0, revealed: [], slipMode: "summary" },
+    calc: { rows: [{ code: "24CSH-103", title: "Data Structures", credits: "4", grade: "B" }] },
+    marksSaved: { current: "1", sessions: { 1: { subjects: [{ code: "24CSH-103", title: "DS", items: [item("MST-1", 20, 16)] }] } } },
+  });
+  assert.match(revealedHtml, /Your call vs\. CUIMS/);
+  assert.match(revealedHtml, /Internals → final grade/);
+  assert.match(revealedHtml, /Shareable result slip/);
+  assert.match(revealedHtml, /Earlier semesters/);
+  assert.match(revealedHtml, /&lt;img src=x&gt;/);
+  assert.doesNotMatch(revealedHtml, /<img src=x>/);
+
+  // Slip payloads obey all 3 privacy modes and never contain UID or name.
+  const full = plain(R.slipPayload(latest, "full"));
+  assert.equal(full.sgpa, "8.78");
+  assert.equal(full.cgpa, "8.28");
+  assert.equal(full.courses.length, 4);
+  assert.equal(JSON.stringify(full).includes("TEST STUDENT"), false);
+  assert.equal(JSON.stringify(full).includes("24BCS00000"), false);
+
+  const summary = plain(R.slipPayload(latest, "summary"));
+  assert.equal(summary.sgpa, "8.78");
+  assert.equal(summary.cgpa, "8.28");
+  assert.deepEqual(summary.courses, []);
+
+  const cleared = plain(R.slipPayload(latest, "cleared"));
+  assert.equal(cleared.headline, "ALL CLEARED");
+  assert.equal(cleared.sgpa, null);
+  assert.equal(cleared.cgpa, null);
+  assert.deepEqual(cleared.courses, []);
 });

@@ -46,7 +46,7 @@ function renderThemes() {
   themeGroups.innerHTML = groups.map(([scheme, label]) => {
     const entries = CuimsThemes.list.filter((entry) => (scheme === "founders" ? entry.founders : scheme === "fresh" ? entry.fresh : !entry.founders && !entry.fresh && entry.scheme === scheme));
     if (!entries.length) return "";
-    const meta = scheme === "founders" ? (isFounder ? "yours" : "founders only") : scheme === "fresh" ? "this exam season" : entries.length;
+    const meta = scheme === "founders" ? (isFounder ? "yours" : "founders only") : scheme === "fresh" ? "for the holidays" : entries.length;
     return `<section class="theme-group${scheme === "founders" ? " is-founders" : ""}" role="none">
       <div class="section-head"><h2 class="section-label">${label}</h2><span class="section-meta">${meta}</span></div>
       <ul class="theme-grid" role="none">${entries.map(themeCard).join("")}</ul>

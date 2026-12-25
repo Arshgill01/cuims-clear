@@ -33,9 +33,21 @@
     return sessions[saved?.current] || Object.values(sessions).sort((left, right) => Number(right.savedAt || 0) - Number(left.savedAt || 0))[0] || null;
   }
 
+  // Highest graded semester number in a saved Result (0 if none, null if unread).
+  function resultSemOf(result) {
+    if (!result || typeof result !== "object" || !Array.isArray(result.semesters)) return null;
+    let max = 0;
+    for (const semester of result.semesters) {
+      const sem = Number(semester?.sem);
+      if (sem > max && Array.isArray(semester.courses) && semester.courses.length) max = sem;
+    }
+    return max;
+  }
+
   // What the student has seen, small enough to keep: per subject attended
-  // and delivered, each application's state, each posted assessment.
-  function capture({ snapshot, leaves, marks, owner = "" } = {}, now = Date.now()) {
+  // and delivered, each application's state, each posted assessment, and
+  // the latest graded semester on Result.
+  function capture({ snapshot, leaves, marks, result, owner = "" } = {}, now = Date.now()) {
     const subjects = {};
     for (const subject of snapshot?.subjects || []) {
       const code = norm(subject.code);
@@ -48,6 +60,7 @@
       const key = norm(subject.code) || String(subject.title || "");
       posted[key] = Object.fromEntries((subject.items || []).map((item) => [markKey(item), Number(item.got)]));
     }
+    const resultSem = resultSemOf(result);
     return {
       v: BASELINE_VERSION,
       at: now,
@@ -55,6 +68,7 @@
       subjects,
       leaves: leaves?.apps ? states : null,
       marks: currentMarks(marks) ? posted : null,
+      ...(resultSem != null ? { resultSem } : {}),
     };
   }
 
@@ -73,10 +87,13 @@
   function changes(base, current, { titles = {} } = {}) {
     if (!base || base.v !== BASELINE_VERSION || !current) return [];
     if (base.owner && current.owner && base.owner !== current.owner) return [];
-    const shared = Object.keys(current.subjects || {}).filter((code) => base.subjects?.[code]);
-    if (Object.keys(current.subjects || {}).length && !shared.length) return [];
-    const titleOf = (code) => titles[code] || code;
     const items = [];
+    if (base.resultSem != null && current.resultSem != null && current.resultSem > base.resultSem) {
+      items.push({ type: "result", sem: current.resultSem });
+    }
+    const shared = Object.keys(current.subjects || {}).filter((code) => base.subjects?.[code]);
+    if (Object.keys(current.subjects || {}).length && !shared.length) return items;
+    const titleOf = (code) => titles[code] || code;
 
     if (base.leaves && current.leaves) {
       for (const [id, state] of Object.entries(current.leaves)) {

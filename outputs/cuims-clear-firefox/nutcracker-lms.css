@@ -1,0 +1,37 @@
+/* ---- Nutcracker Suite on the LMS clear view ----
+   lms-boot.js sets data-cc-signature="nutcracker" while the theme is on.
+   Hussar regimental braid under the toolbar, playbill serif headings, and
+   brass-bordered course rows. */
+
+html[data-cc-signature="nutcracker"] {
+  --n-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 6px, #f3cb68 6px 9px, #152a36 9px 14px, #f3cb68 14px 17px);
+}
+
+html[data-cc-signature="nutcracker"] #cc-toolbar {
+  border-bottom: 0;
+  background:
+    var(--n-braid) left bottom / 100% 3px no-repeat,
+    var(--cc-surface);
+}
+
+html[data-cc-signature="nutcracker"] #cc-toolbar .cc-brand,
+html[data-cc-signature="nutcracker"] #cc-directory h1 {
+  font-family: var(--n-serif);
+  font-weight: 700;
+}
+
+html[data-cc-signature="nutcracker"] #cc-directory .cc-columns {
+  border-bottom: 1.5px solid rgb(217 168 67 / 42%);
+}
+
+html[data-cc-signature="nutcracker"] #cc-directory .cc-course-row {
+  border-bottom: 1px solid rgb(217 168 67 / 24%);
+  border-left: 3px solid #c9382e;
+  padding-left: 12px;
+}
+
+html[data-cc-signature="nutcracker"] .cc-lms .cc-course-link {
+  border: 1.5px solid rgb(243 203 104 / 52%);
+  border-radius: 6px;
+}

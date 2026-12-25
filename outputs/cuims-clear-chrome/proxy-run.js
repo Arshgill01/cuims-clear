@@ -351,7 +351,17 @@
       if (percent() < DETAIN) over();
     }
 
+    function isWinter() {
+      const sig = globalThis.document?.documentElement?.dataset?.signature;
+      if (sig === "alpine" || sig === "nutcracker") return true;
+      const now = new Date();
+      const month = now.getMonth() + 1;
+      const day = now.getDate();
+      return (month === 12 && day >= 25) || (month === 1 && day <= 3);
+    }
+
     function drawWorld() {
+      const winter = isWinter();
       rect(0, 0, W, H, c.bg);
       // Campus skyline, far behind.
       const sky = g ? g.skyline : makeSkyline();
@@ -360,14 +370,27 @@
           const x = b.x - sky.offset + copy * sky.width;
           if (x > W || x + b.w < 0) continue;
           rect(x, GROUND - b.h - 4, b.w, b.h + 4, c.line);
+          if (winter) rect(x, GROUND - b.h - 4, b.w, 1, c.muted);
           for (let wy = GROUND - b.h; wy < GROUND - 6; wy += 4) {
             for (let wx = x + 2; wx < x + b.w - 2; wx += 4) rect(wx, wy, 1, 1, c.faint);
           }
           if (b.tower) {
             rect(x + Math.floor(b.w / 2) - 2, GROUND - b.h - 12, 4, 8, c.line);
+            if (winter) rect(x + Math.floor(b.w / 2) - 2, GROUND - b.h - 12, 4, 1, c.muted);
             rect(x + Math.floor(b.w / 2) - 1, GROUND - b.h - 10, 2, 2, c.faint);
           }
         }
+      }
+      if (winter) {
+        const tick = reduced() ? 0 : g ? g.t : 0;
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        for (let i = 0; i < 14; i += 1) {
+          const sx = (((i * 29 + 11 - Math.floor(tick * (0.15 + (i % 3) * 0.08))) % W) + W) % W;
+          const sy = (i * 19 + 5 + Math.floor(tick * (0.22 + (i % 4) * 0.07))) % (GROUND - 2);
+          rect(sx, sy, 1, 1, i % 3 === 0 ? c.ink : c.muted);
+        }
+        ctx.restore();
       }
       // Ground.
       rect(0, GROUND, W, 1, c.faint);

@@ -1,0 +1,49 @@
+/* ---- St. Moritz 1928 on the LMS clear view ----
+   lms-boot.js sets data-cc-signature="alpine" while the theme is on. Warm
+   lithograph grain, double Bernina-crimson and spruce toolbar rule, and
+   crisp station-sign course rows. */
+
+html[data-cc-signature="alpine"] {
+  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+html[data-cc-signature="alpine"] body.cc-lms::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background-image: var(--a-grain);
+  mix-blend-mode: multiply;
+}
+
+html[data-cc-signature="alpine"] #cc-toolbar {
+  border-bottom: 0;
+  background:
+    linear-gradient(#b8292f, #b8292f) left bottom 2px / 100% 2px no-repeat,
+    linear-gradient(#193829, #193829) left bottom 0 / 100% 1.5px no-repeat,
+    var(--cc-surface);
+}
+
+html[data-cc-signature="alpine"] #cc-directory h1 {
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+html[data-cc-signature="alpine"] #cc-directory .cc-columns {
+  border-bottom: 2px solid #1b3142;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+html[data-cc-signature="alpine"] #cc-directory .cc-course-row {
+  border-left: 3px solid #1b3142;
+  padding-left: 12px;
+}
+
+html[data-cc-signature="alpine"] .cc-lms .cc-course-link {
+  border-radius: 4px;
+  border: 1.5px solid #1b3142;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}

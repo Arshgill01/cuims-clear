@@ -1,0 +1,124 @@
+/* ---- St. Moritz 1928 on CUIMS ----
+   The Swiss winter railway poster on the portal: warm lithograph paper grain,
+   full-width Bernina crimson and Alpine spruce topbar stripe, Matterhorn
+   peaks tucked into the header gap, Swiss station shortcut tiles and crisp
+   portlet frames. Text keeps CUIMS's own sans. cuims-theme.js sets
+   data-cc-signature="alpine" only while this theme restyles CUIMS. */
+
+html[data-cc-signature="alpine"] {
+  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --a-peaks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='70' viewBox='0 0 220 70'%3E%3Cpath d='M0 70 L54 26 L82 48 L124 14 L168 56 L196 34 L220 70 Z' fill='%23193829' fill-opacity='.095'/%3E%3Cpath d='M124 14 L144 50 L127 42 L116 54 Z' fill='%23ffffff' fill-opacity='.38'/%3E%3Cline x1='24' y1='60' x2='186' y2='10' stroke='%23b8292f' stroke-opacity='.24' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+html[data-cc-signature="alpine"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  background-image: var(--a-grain);
+  mix-blend-mode: multiply;
+}
+
+/* Full-width Bernina crimson & Alpine spruce railway stripe below the fixed header. */
+html[data-cc-signature="alpine"] body::before {
+  content: "";
+  position: fixed;
+  top: 72px;
+  left: 0;
+  right: 0;
+  height: 5px;
+  z-index: 2147482000;
+  pointer-events: none;
+  background: linear-gradient(180deg, #b8292f 0 2.5px, #193829 2.5px 5px);
+}
+
+html[data-cc-signature="alpine"] header#header {
+  background-image: var(--a-peaks) !important;
+  background-repeat: no-repeat !important;
+  background-position: 61% bottom !important;
+  box-shadow: 0 4px 14px rgb(28 40 51 / 10%) !important;
+}
+
+html[data-cc-signature="alpine"] #uims_sidebar {
+  box-shadow: inset -3px 0 0 #b8292f, inset -5px 0 0 #f7f1e3 !important;
+}
+
+html[data-cc-signature="alpine"] #menu-content a.cc-here {
+  box-shadow: inset 4px 0 0 #b8292f !important;
+}
+
+/* Swiss station shortcut tiles across StudentHome & inner pages. */
+html[data-cc-signature="alpine"] #short_links .shortLinks__item > a {
+  border-radius: 6px !important;
+  border-color: transparent !important;
+  box-shadow: inset 0 3.5px 0 #1b3142, inset 0 0 0 1px #c9bca2, 0 2px 8px rgb(28 40 51 / 8%) !important;
+}
+
+html[data-cc-signature="alpine"] #short_links .shortLinks__item:nth-child(4) > a {
+  border-color: transparent !important;
+  box-shadow: inset 0 3.5px 0 #193829, inset 0 0 0 1.5px #193829, 0 4px 12px rgb(25 56 41 / 20%) !important;
+}
+
+html[data-cc-signature="alpine"] #short_links .shortLinks__item > a h6 {
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  text-transform: uppercase !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+/* Dashboard portlets & inner headers. */
+html[data-cc-signature="alpine"] .portlet,
+html[data-cc-signature="alpine"] .card.dashboard-card {
+  border-radius: 6px !important;
+  box-shadow: inset 0 0 0 1px #c7b99e, inset 0 3px 0 #1b3142, 0 3px 12px rgb(28 40 51 / 7%) !important;
+}
+
+html[data-cc-signature="alpine"] h3.portlet-caption {
+  padding-bottom: 8px !important;
+  border-bottom: 1.5px solid #d5c9b1 !important;
+  font-size: 12.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.045em !important;
+  text-transform: uppercase !important;
+}
+
+html[data-cc-signature="alpine"] h3.portlet-caption::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 1.5px;
+  background: #b8292f;
+  vertical-align: 1px;
+}
+
+html[data-cc-signature="alpine"] :is(.inner-wrapper .form_header, .inner-wrapper h1, .inner-wrapper h2.page-title) {
+  padding-bottom: 8px !important;
+  border-bottom: 0 !important;
+  background:
+    linear-gradient(#b8292f, #b8292f) left bottom 2px / 100% 2px no-repeat,
+    linear-gradient(#193829, #193829) left bottom 0 / 100% 1.5px no-repeat !important;
+  letter-spacing: 0.025em !important;
+  text-transform: uppercase !important;
+}
+
+/* Tidied CUIMS cards (timetable, date sheet, Marks View, Result). */
+html[data-cc-signature="alpine"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-ds-exam, .cc-mk-subject, .cc-class) {
+  border-radius: 5px !important;
+  box-shadow: inset 0 0 0 1px #c2b396 !important;
+}
+
+html[data-cc-signature="alpine"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero) {
+  box-shadow: inset 0 0 0 1px #c2b396, inset 0 3.5px 0 #1b3142 !important;
+}
+
+html[data-cc-signature="alpine"] .cc-mk-meter {
+  background:
+    repeating-linear-gradient(90deg, rgb(28 40 51 / 16%) 0 1px, transparent 1px 10%),
+    #dfd4be !important;
+}

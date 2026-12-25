@@ -22,6 +22,10 @@
     proxyRunBest: 0,
     attendanceTimetable: null,
     attendanceDateSheet: null,
+    attendanceResult: null,
+    attendanceExamMarks: null,
+    marksIncludeSkills: true,
+    attendanceCourseInfo: null,
   };
   // Signs the extension was in use before 1.0, for when the update event
   // was missed (celebrate-bg.js decides on install or update).
@@ -675,6 +679,10 @@
           history: stored.attendanceHistory,
           timetable: Array.isArray(stored.attendanceTimetable?.slots) ? stored.attendanceTimetable.slots : Array.isArray(stored.attendanceSnapshot?.slots) ? stored.attendanceSnapshot.slots : [],
           sheet: Array.isArray(stored.attendanceDateSheet?.exams) ? stored.attendanceDateSheet.exams : [],
+          result: stored.attendanceResult && typeof stored.attendanceResult === "object" ? stored.attendanceResult : null,
+          marks: stored.attendanceExamMarks && typeof stored.attendanceExamMarks === "object" ? stored.attendanceExamMarks : null,
+          includeSkills: stored.marksIncludeSkills !== false,
+          plans: stored.attendanceCourseInfo?.courses || null,
           todayKey: dayKeyOf(new Date()),
         };
         done?.(data);
@@ -707,6 +715,7 @@
       const open = last != null && keyToNumber(data.todayKey) >= last;
       const ready = Boolean(root.CuimsWrapped && data.history && Object.keys(data.history.subjects || {}).length);
       const days = keyToNumber(opens) - keyToNumber(data.todayKey);
+      const hasEnding = Boolean(root.CuimsMarks?.latestSemester?.(data.result));
       return `
         <section class="club-card wrapped-card${open ? " is-open" : ""}" aria-labelledby="wrapped-title">
           <div class="wrapped-teaser">
@@ -716,7 +725,7 @@
               !ready
                 ? "Needs your attendance first: open the Attendance tab once."
                 : open
-                  ? "Your days, your subjects, your closest call. Six cards, each one saves as a story."
+                  ? `Your days, your subjects, your closest call${hasEnding ? ", and how it ended" : ""}. ${hasEnding ? "Seven" : "Six"} cards, each one saves as a story.`
                   : `${days === 1 ? "Tomorrow" : `${days} days`}, on the last day of classes. Your days, your subjects, your closest call.`
             }</p>
             ${ready ? `<div class="wrapped-actions"><button type="button" class="receipt-button" data-wrapped-open="${open ? "full" : "peek"}">${open ? "Open it" : "Peek at it so far"}</button></div>` : ""}
@@ -802,7 +811,7 @@
 
     function openWrapped(mode) {
       const W = root.CuimsWrapped;
-      const s = W?.stats({ snapshot: data.snapshot, history: data.history, ledger: data.ledger, best: data.best, calendar: data.calendar, todayKey: data.todayKey });
+      const s = W?.stats({ snapshot: data.snapshot, history: data.history, ledger: data.ledger, best: data.best, calendar: data.calendar, todayKey: data.todayKey, result: data.result, marks: data.marks, includeSkills: data.includeSkills, plans: data.plans });
       if (!s) return announce?.("Not enough classes posted yet for a Wrapped.");
       game?.pause();
       W.open(document.body, s, { soFar: mode !== "full", announce });

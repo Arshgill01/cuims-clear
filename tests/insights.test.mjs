@@ -53,18 +53,31 @@ test("the changes card says it plainly, escaped, and Got it is one button", () =
   const leaves = { apps: { dl: [dl("881", ["2026-10-14", "2026-10-15"], "approved")], ml: [] } };
   const html = I.renderChanges(
     [
+      { type: "result", sem: 3 },
       { type: "leave", id: "881", state: "approved", kind: "dl" },
       { type: "marks", code: "X", title: "<i>Nets</i>", name: "MST-2", got: 18, max: 20, updated: false },
       { type: "classes", code: "X", title: "Nets", added: 2, present: 2, absent: 0, excused: 0, before: 80, after: 81.5 },
     ],
     { since: Date.UTC(2026, 9, 27, 5), leaves, now: new Date(Date.UTC(2026, 9, 29, 5)) },
   );
+  assert.match(html, /Semester 3 result posted<\/strong> <button[^>]*data-goto="marks"/);
   assert.match(html, /Duty leave for 14 Oct–15 Oct<\/strong> approved/);
   assert.match(html, /&lt;i&gt;Nets&lt;\/i&gt;<\/strong> MST-2 posted, 18\/20/);
   assert.match(html, /2 classes, all present · 80\.0% → 81\.5%/);
   assert.match(html, /2 days ago/);
   assert.equal(html.match(/data-insights-done/g).length, 1);
   assert.equal(I.renderChanges([], {}), "");
+});
+
+test("since you last looked: announces a newly posted semester result even across a semester subject rollover", () => {
+  const r2 = { cgpa: 8.28, semesters: [{ sem: 2, sgpa: 8.78, courses: [{ code: "24CSH-103", credits: 4, grade: "B+" }] }] };
+  const r3 = { cgpa: 8.55, semesters: [...r2.semesters, { sem: 3, sgpa: 9.0, courses: [{ code: "24CST-302", credits: 4, grade: "A" }] }] };
+  const base = I.capture({ snapshot: subjects([["24CST-302", "Computer Networks", 30, 36]]), result: r2, owner: "24BCS00000" }, 1000);
+  // Even-2027 subjects have rolled over so no attendance subject overlaps.
+  const next = I.capture({ snapshot: subjects([["24CST-401", "Compilers", 0, 0]]), result: r3, owner: "24BCS00000" }, 2000);
+  const items = plain(I.changes(base, next, { titles }));
+  assert.deepEqual(items, [{ type: "result", sem: 3 }]);
+  assert.equal(I.changes(I.capture({ snapshot: subjects([["24CST-302", "x", 1, 2]]), result: r2, owner: "OTHER" }), next).length, 0);
 });
 
 test("worth checking: an absence on an approved leave's day and time, once the record was read after that leave", () => {

@@ -5,6 +5,14 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "test:captcha": "node --test tests/captcha-solver.test.mjs",
+    "test:browsers": "node scripts/run-browsers.mjs -- node --test tests/*.test.mjs",
+    "audit:browsers": "node scripts/browser-audit.mjs",
+    "ux:browsers": "node scripts/run-browsers.mjs -- sh -c 'node work/e2e/ux-browsers.mjs chrome outputs/cuims-clear-chrome && node work/e2e/ux-browsers.mjs firefox outputs/cuims-clear-firefox && node work/e2e/forecast-browsers.mjs chrome outputs/cuims-clear-chrome && node work/e2e/forecast-browsers.mjs firefox outputs/cuims-clear-firefox'",
+    "check:sync": "node scripts/check-sync.mjs",
+    "lint": "npx --yes web-ext@10.8.0 lint --source-dir outputs/cuims-clear-firefox && git diff --check -- . ':!tests/fixtures' ':!outputs/dist'",
+    "verify": "npm run check:sync && npm run lint && npm run test:browsers && npm run audit:browsers && npm run ux:browsers",
+    "package": "sh scripts/package.sh",
+    "bump": "node scripts/bump-version.mjs",
     "glyphs": "python3 scripts/build-captcha-glyphs.py",
     "sync": "sh scripts/sync-chrome-build.sh"
   },

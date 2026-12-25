@@ -1,0 +1,241 @@
+/* ---- Nutcracker Suite ----
+   Drosselmeier's Christmas Eve clockwork toyshop and gilded opera box:
+   - canvas: restful Hussar Prussian teal with brass-riveted cabinet cards;
+   - rail: oiled walnut music-box cabinet with brass cylinder pins, porcelain
+     drumhead mark, watch-dial tab medallions and a 24-tooth spun-brass gear
+     around the active scarlet tab;
+   - hero: gilded crimson opera velvet topped by a 4px gold proscenium valance,
+     rotating brass escapement gears and drifting warm stage snow dust;
+   - meters: fluted brass music-box comb rulings.
+   Everything is scoped to html[data-signature="nutcracker"] (themes.js sets it),
+   except the picker's own preview card. */
+
+html[data-signature="nutcracker"] {
+  --n-serif: "Iowan Old Style", "Palatino Linotype", "Bodoni 72", Georgia, serif;
+  --n-pins: radial-gradient(circle 1.3px at 6px 8px, #d9a843 90%, transparent), radial-gradient(circle 1.1px at 6px 22px, rgb(217 168 67 / 50%) 90%, transparent);
+  --n-dial: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='32' viewBox='0 0 36 32'%3E%3Ccircle cx='18' cy='16' r='13.5' fill='%23162a36' stroke='%23d9a843' stroke-opacity='.5' stroke-width='1.1'/%3E%3Ccircle cx='18' cy='16' r='11' fill='none' stroke='%23d9a843' stroke-opacity='.28' stroke-width='.7' stroke-dasharray='1.5 2.4'/%3E%3C/svg%3E");
+  --n-gear-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38' height='32' viewBox='0 0 38 32'%3E%3Ccircle cx='19' cy='16' r='14.5' fill='none' stroke='%23f3cb68' stroke-width='2.1' stroke-dasharray='2.5 2'/%3E%3Ccircle cx='19' cy='16' r='12' fill='%23c9382e' stroke='%23f3cb68' stroke-width='1.15'/%3E%3C/svg%3E");
+  --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 6px, #f3cb68 6px 9px, #152a36 9px 14px, #f3cb68 14px 17px);
+  --n-valance: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='96' viewBox='0 0 340 96' preserveAspectRatio='xMaxYMin slice'%3E%3Cpath d='M0 0 H340 V5.5 Q320 10.5 300 5.5 Q280 10.5 260 5.5 Q240 10.5 220 5.5 Q200 10.5 180 5.5 Q160 10.5 140 5.5 Q120 10.5 100 5.5 Q80 10.5 60 5.5 Q40 10.5 20 5.5 Q10 8.5 0 5.5 Z' fill='%2322070a' fill-opacity='.72'/%3E%3Cpath d='M0 5.5 Q10 8.5 20 5.5 Q40 10.5 60 5.5 Q80 10.5 100 5.5 Q120 10.5 140 5.5 Q160 10.5 180 5.5 Q200 10.5 220 5.5 Q240 10.5 260 5.5 Q280 10.5 300 5.5 Q320 10.5 340 5.5' fill='none' stroke='%23f3cb68' stroke-opacity='.5' stroke-width='1'/%3E%3Cg transform='translate(248, 60)' stroke='%23f3cb68' fill='none' stroke-opacity='.22'%3E%3Ccircle r='17' stroke-width='2' stroke-dasharray='3.4 2.8'/%3E%3Ccircle r='13' stroke-width='1'/%3E%3Ccircle r='5' stroke-width='.9'/%3E%3Cline x1='-13' y1='0' x2='13' y2='0' stroke-width='.8'/%3E%3Cline x1='0' y1='-13' x2='0' y2='13' stroke-width='.8'/%3E%3Ccircle r='2.2' fill='%23f3cb68' fill-opacity='.32'/%3E%3C/g%3E%3C/svg%3E");
+  --n-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='-32 -32 64 64'%3E%3Cg stroke='%23f3cb68' fill='none' stroke-opacity='.27'%3E%3Ccircle r='28' stroke-width='2.2' stroke-dasharray='4 3.3'/%3E%3Ccircle r='23' stroke-width='1.1'/%3E%3Ccircle r='9' stroke-width='1'/%3E%3Cline x1='0' y1='-23' x2='0' y2='23' stroke-width='.9'/%3E%3Cline x1='-23' y1='0' x2='23' y2='0' stroke-width='.9'/%3E%3Cline x1='-16' y1='-16' x2='16' y2='16' stroke-width='.8'/%3E%3Cline x1='16' y1='-16' x2='-16' y2='16' stroke-width='.8'/%3E%3Ccircle r='3' fill='%23f3cb68' fill-opacity='.36'/%3E%3C/g%3E%3C/svg%3E");
+  --n-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='140' viewBox='0 0 160 140'%3E%3Cg fill='%23f8e7bc'%3E%3Ccircle cx='28' cy='24' r='1.1' opacity='.44'/%3E%3Ccircle cx='86' cy='46' r='.95' opacity='.38'/%3E%3Ccircle cx='138' cy='22' r='1.15' opacity='.46'/%3E%3Ccircle cx='54' cy='102' r='1' opacity='.38'/%3E%3Ccircle cx='118' cy='112' r='.9' opacity='.36'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+html[data-signature="nutcracker"] body {
+  background:
+    radial-gradient(80% 40% at 88% 4%, rgb(243 203 104 / 7%), transparent 65%),
+    var(--canvas);
+}
+
+/* ---- Oiled walnut & brass music-box cabinet rail ---- */
+
+html[data-signature="nutcracker"] .rail {
+  border-right: 1.5px solid #96722d;
+  background:
+    var(--n-pins) calc(100% - 2px) 0 / 10px 30px repeat-y,
+    linear-gradient(90deg, #160e0c 0%, #241713 62%, #19100d 100%);
+}
+
+html[data-signature="nutcracker"] .rail-tabs {
+  padding: 0 4px;
+}
+
+html[data-signature="nutcracker"] .rail-tabs button {
+  padding-inline: 2px 8px;
+  color: #e2d5bc;
+  font-size: 9.2px;
+  letter-spacing: -0.015em;
+}
+
+html[data-signature="nutcracker"] .rail-tabs svg {
+  width: 36px;
+  height: 31px;
+  padding: 6px 9px;
+  border-radius: 50%;
+  color: #f3ead6;
+  background: var(--n-dial) center / 100% 100% no-repeat;
+}
+
+html[data-signature="nutcracker"] .rail-tabs button:hover {
+  color: #fff6e0;
+}
+
+html[data-signature="nutcracker"] .rail-tabs button:hover svg {
+  background: var(--n-dial) center / 100% 100% no-repeat;
+  filter: brightness(1.18);
+}
+
+html[data-signature="nutcracker"] .rail-tabs button[aria-selected="true"] {
+  color: #f6d57c;
+}
+
+html[data-signature="nutcracker"] .rail-tabs button[aria-selected="true"] svg {
+  color: #fff8ea;
+  background: var(--n-gear-on) center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: none;
+}
+
+html[data-signature="nutcracker"] .rail-dot {
+  right: 12px;
+  border-color: #1e1310;
+  background: #f3cb68;
+}
+
+/* Ivory porcelain drumhead mark with scarlet and spun brass rings. */
+html[data-signature="nutcracker"] .mark {
+  width: 37px;
+  height: 37px;
+  margin-right: 4px;
+  border-radius: 50%;
+  color: #b52a22;
+  background: radial-gradient(circle, #fbf6e8 60%, #e8dcc0 100%);
+  box-shadow: inset 0 0 0 2.5px #c9382e, 0 0 0 2px #d9a843, 0 2px 6px rgb(0 0 0 / 42%);
+}
+
+html[data-signature="nutcracker"] .version {
+  padding-right: 6px;
+  color: #cbb996;
+}
+
+/* ---- Playbill typography & Hussar regimental braid header ---- */
+
+html[data-signature="nutcracker"] .pane-head {
+  border-bottom: 0;
+  padding-bottom: 14px;
+  background: var(--n-braid) left bottom / 100% 3px no-repeat;
+}
+
+html[data-signature="nutcracker"] h1 {
+  font-family: var(--n-serif);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+html[data-signature="nutcracker"] .fc-big {
+  font-family: var(--n-serif);
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+html[data-signature="nutcracker"] .open-link {
+  box-shadow: inset 0 0 0 1.5px rgb(243 203 104 / 52%), 0 2px 6px rgb(0 0 0 / 30%);
+}
+
+html[data-signature="nutcracker"] .lms-open-link {
+  border-color: rgb(217 168 67 / 45%);
+  color: #f5eedc;
+  background: #173240;
+  box-shadow: none;
+}
+
+/* ---- Brass-riveted cabinet cards & music-box comb meters ---- */
+
+html[data-signature="nutcracker"] :is(.overall, .course, .fc-card, .leave, .summary, .club-card, .gpa-teaser) {
+  border-color: rgb(217 168 67 / 34%);
+  background-image:
+    radial-gradient(circle 1.3px at 6px 6px, rgb(243 203 104 / 55%) 95%, transparent),
+    radial-gradient(circle 1.3px at calc(100% - 6px) 6px, rgb(243 203 104 / 55%) 95%, transparent),
+    radial-gradient(circle 1.3px at 6px calc(100% - 6px), rgb(243 203 104 / 55%) 95%, transparent),
+    radial-gradient(circle 1.3px at calc(100% - 6px) calc(100% - 6px), rgb(243 203 104 / 55%) 95%, transparent);
+}
+
+html[data-signature="nutcracker"] .meter-fill,
+html[data-signature="nutcracker"] .mk-sem-bar {
+  background-image: repeating-linear-gradient(90deg, rgb(255 245 212 / 36%) 0 1.5px, transparent 1.5px 5px);
+}
+
+html[data-signature="nutcracker"] :is(input[type="text"], input[type="password"], .settings-select, .gpa-grade) {
+  border-color: rgb(217 168 67 / 38%);
+}
+
+/* ---- Crimson opera-velvet hero with proscenium valance, brass gear & snow ---- */
+
+html[data-signature="nutcracker"] .fc-hero {
+  padding-top: 17px;
+  background:
+    radial-gradient(46% 42% at 88% 22%, rgb(45 11 15 / 82%), transparent 72%),
+    radial-gradient(28% 36% at 92% 62%, rgb(43 10 14 / 72%), transparent 74%),
+    var(--n-valance) right top / 100% 96px no-repeat,
+    linear-gradient(160deg, #4b151b 0%, #2b0a0e 100%);
+  box-shadow: inset 0 0 0 1.2px rgb(243 203 104 / 48%), 0 6px 16px rgb(0 0 0 / 38%);
+}
+
+html[data-signature="nutcracker"] .fc-hero > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Main brass escapement gear tucked cleanly in the upper-center-right gap. */
+html[data-signature="nutcracker"] .fc-hero::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  right: 118px;
+  z-index: 1;
+  width: 60px;
+  height: 60px;
+  background: var(--n-gear) center / contain no-repeat;
+  color: transparent;
+  font-size: 0;
+  opacity: 1;
+  pointer-events: none;
+}
+
+/* Warm gold stage snow dust drifting softly behind the hero content. */
+html[data-signature="nutcracker"] .fc-hero::after {
+  content: "";
+  position: absolute;
+  inset: -140px;
+  z-index: 1;
+  background-image: var(--n-snow);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-signature="nutcracker"] .fc-hero::before {
+    animation: n-gear 30s linear infinite;
+  }
+
+  html[data-signature="nutcracker"] .fc-hero::after {
+    animation: n-snow 19s linear infinite;
+  }
+
+  html[data-signature="nutcracker"] .fc-hero:not(.gpa-hero) .fc-big {
+    animation: n-reveal 420ms cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  }
+
+  @keyframes n-gear {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  @keyframes n-snow {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(-14px, 140px, 0); }
+  }
+
+  @keyframes n-reveal {
+    from { opacity: 0.35; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+/* ---- Theme picker preview card, whatever theme is active ---- */
+
+.theme-card[data-signature="nutcracker"] .theme-preview {
+  background:
+    repeating-linear-gradient(-45deg, #c9382e 0 4px, #f3cb68 4px 6px, #152a36 6px 10px) left top / 100% 3px no-repeat,
+    #0e1d26;
+  padding-top: 7px;
+  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 42%);
+}
+
+.theme-card[data-signature="nutcracker"] .theme-preview-mark {
+  border-radius: 50%;
+  color: #b52a22;
+  background: #fbf6e8;
+  box-shadow: inset 0 0 0 1.5px #c9382e, 0 0 0 1px #d9a843;
+}
