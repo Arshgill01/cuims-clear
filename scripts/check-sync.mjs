@@ -75,11 +75,15 @@ for (const file of swScripts) {
   assert.ok(existsSync(path.join(CH, file)), `Chrome service-worker script missing: ${file}`);
 }
 
-// 4. AMO metadata sanity.
+// 4. AMO metadata sanity (including Mozilla API field limits).
 const amo = readJson(path.join(FF, "amo-metadata.json"));
 assert.ok(amo.version?.license, "amo-metadata.json missing version.license");
 assert.ok(amo.version?.release_notes?.["en-US"]?.trim(), "amo-metadata.json missing version.release_notes.en-US");
-assert.ok(amo.version?.approval_notes?.trim(), "amo-metadata.json missing version.approval_notes");
+const approvalNotes = amo.version?.approval_notes?.trim() || "";
+assert.ok(approvalNotes, "amo-metadata.json missing version.approval_notes");
+assert.ok(approvalNotes.length <= 3000, `amo-metadata.json version.approval_notes exceeds AMO's 3000-char limit (${approvalNotes.length})`);
+const summary = amo.summary?.["en-US"]?.trim() || "";
+assert.ok(summary.length <= 250, `amo-metadata.json summary.en-US exceeds AMO's 250-char limit (${summary.length})`);
 
 // 5. Optional git diff whitespace check when inside a git checkout.
 if (process.argv.includes("--diff-check")) {

@@ -38,6 +38,10 @@ export function resolveConfig(env = process.env) {
   if (!geckoId) throw new Error("Firefox manifest is missing browser_specific_settings.gecko.id");
   if (!metadata.version?.license) throw new Error("amo-metadata.json is missing version.license");
   if (!metadata.version?.release_notes?.["en-US"]?.trim()) throw new Error("amo-metadata.json is missing version.release_notes.en-US");
+  const approvalNotes = metadata.version?.approval_notes?.trim() || "";
+  if (approvalNotes.length > 3000) {
+    throw new Error(`amo-metadata.json version.approval_notes exceeds AMO's 3000-character limit (${approvalNotes.length})`);
+  }
   const issuer = (env.AMO_JWT_ISSUER || "").trim();
   const secret = (env.AMO_JWT_SECRET || "").trim();
   const missing = [
