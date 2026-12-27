@@ -33,6 +33,12 @@
   // What the What's new card lists, by version. A version with no entry
   // shows no card.
   const NOTES = {
+    "1.3.1": [
+      "Result page now leads with your CGPA in a balanced 3-zone hero (CGPA, latest semester SGPA & grade mix, and SGPA bars) and handles staged CUIMS result drops — computing provisional SGPA/CGPA from grades while official SGPA is still pending, then upgrading cleanly in place.",
+      "Subtle, GPU-composited motion in signature themes (St. Moritz snow & Bernina cable car, Nutcracker brass gears & gold snow, Last Bench chalk dust) across the popup, CUIMS, and LMS, with an Animate signature themes toggle on the Theme tab.",
+      "Snappier across CUIMS and the popup: eliminated non-login page reflows, skipped cloaking on the default theme, exact O(N) Forecast skip planner, batched daemon storage writes, and fewer background wakeups.",
+      "Fixed Due tab overdue colours, Even-2027 winter-break rollover in Forecast and calendar exports, Result Slip contrast & layout, GPA calculator editing while a result is sealed, login-guard sharing on failed auto-submits, and full student-key cleanup on Clear login.",
+    ],
     "1.3.0": [
       "Two holiday signature themes for everyone on the Theme tab: St. Moritz 1928 (light) and Nutcracker Suite (dark), across the popup, CUIMS, LMS, and toolbar icon.",
       "A new Result tab under Marks: unseal new semester results one subject at a time (or all at once), compare your GPA calculator call against CUIMS, see your weighted internals beside final grades, and save a privacy-safe Result Slip with UID and name stripped.",

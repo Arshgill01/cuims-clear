@@ -1,7 +1,7 @@
 /* ---- Nutcracker Suite on CUIMS ----
-   The Hussar clockwork toyshop and opera box on the portal: full-width
-   scarlet-gold-teal regimental braid below the header, interlocking brass
-   gears in the open header gap, walnut-and-brass sidebar, riveted shortcut
+   The Hussar clockwork toyshop and opera box on the portal: scarlet-gold-teal
+   regimental braid attached to the header, rotating spun-brass escapement
+   wheel in the open header gap, walnut-and-brass sidebar, riveted shortcut
    tiles, and brass-framed portlets with bold playbill serif headers.
    cuims-theme.js sets data-cc-signature="nutcracker" only while this theme
    restyles CUIMS. */
@@ -9,28 +9,50 @@
 html[data-cc-signature="nutcracker"] {
   --n-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 8px, #f3cb68 8px 11px, #152a36 11px 18px, #f3cb68 18px 21px);
-  --n-gears: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='70' viewBox='0 0 120 70'%3E%3Cg transform='translate(74,35)' stroke='%23f3cb68' stroke-opacity='.22' fill='none'%3E%3Ccircle r='24' stroke-dasharray='4 3' stroke-width='1.2'/%3E%3Ccircle r='18' stroke-width='1'/%3E%3Cline x1='-18' y1='0' x2='18' y2='0'/%3E%3Cline x1='0' y1='-18' x2='0' y2='18'/%3E%3Ccircle r='3.5' fill='%23f3cb68' fill-opacity='.25'/%3E%3C/g%3E%3Cg transform='translate(36,42)' stroke='%23f3cb68' stroke-opacity='.17' fill='none'%3E%3Ccircle r='15' stroke-dasharray='3.5 2.5' stroke-width='1'/%3E%3Ccircle r='10.5'/%3E%3C/g%3E%3C/svg%3E");
+  --n-wheel: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='-32 -32 64 64'%3E%3Cg stroke='%23f3cb68' fill='none'%3E%3Ccircle r='28' stroke-dasharray='4 3.3' stroke-width='2.1'/%3E%3Ccircle r='22' stroke-width='1.1'/%3E%3Ccircle r='8' stroke-width='1'/%3E%3Cline x1='-22' y1='0' x2='22' y2='0' stroke-width='.9'/%3E%3Cline x1='0' y1='-22' x2='0' y2='22' stroke-width='.9'/%3E%3Cline x1='-15.5' y1='-15.5' x2='15.5' y2='15.5' stroke-width='.8'/%3E%3Cline x1='15.5' y1='-15.5' x2='-15.5' y2='15.5' stroke-width='.8'/%3E%3Ccircle r='3' fill='%23f3cb68'/%3E%3C/g%3E%3C/svg%3E");
 }
 
-/* Full-width Hussar regimental braid below the fixed header. */
-html[data-cc-signature="nutcracker"] body::before {
+html[data-cc-signature="nutcracker"] header#header {
+  box-shadow: 0 4px 18px rgb(0 0 0 / 46%) !important;
+}
+
+/* Rotating spun-brass escapement wheel tucked in the open header area. */
+html[data-cc-signature="nutcracker"] header#header::before {
   content: "";
-  position: fixed;
-  top: 72px;
-  left: 0;
+  position: absolute;
+  top: 50%;
+  left: 62%;
+  width: 52px;
+  height: 52px;
+  margin: -26px 0 0 -26px;
+  background: var(--n-wheel) center / contain no-repeat;
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* Hussar regimental braid attached directly to the bottom of header#header. */
+html[data-cc-signature="nutcracker"] header#header::after {
+  content: "";
+  position: absolute;
   right: 0;
+  bottom: -4px;
+  left: 0;
   height: 4px;
-  z-index: 2147482000;
+  z-index: 1;
   pointer-events: none;
   background: var(--n-braid);
   box-shadow: 0 2px 10px rgb(0 0 0 / 45%);
 }
 
-html[data-cc-signature="nutcracker"] header#header {
-  background-image: var(--n-gears) !important;
-  background-repeat: no-repeat !important;
-  background-position: 62% center !important;
-  box-shadow: 0 4px 18px rgb(0 0 0 / 46%) !important;
+@media (prefers-reduced-motion: no-preference) {
+  html[data-cc-signature="nutcracker"]:not([data-cc-motion="off"]):not([data-cc-paused="1"]) header#header::before {
+    animation: n-wheel 36s linear infinite;
+  }
+
+  @keyframes n-wheel {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
 }
 
 html[data-cc-signature="nutcracker"] #uims_sidebar {
@@ -91,13 +113,45 @@ html[data-cc-signature="nutcracker"] :is(.inner-wrapper .form_header, .inner-wra
 /* Tidied CUIMS cards (timetable, date sheet, Marks View, Result). */
 html[data-cc-signature="nutcracker"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-ds-exam, .cc-mk-subject, .cc-class) {
   border-radius: 8px !important;
-  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 34%) !important;
+}
+
+html[data-cc-signature="nutcracker"] :is(.cc-res-plan, .cc-ds-exam:not(.is-lead), .cc-mk-subject:not(:hover)) {
+  box-shadow: inset 0 0 0 1px rgb(217 168 67 / 34%);
+}
+
+html[data-cc-signature="nutcracker"] .cc-ds-exam.is-lead {
+  box-shadow: inset 0 0 0 1.5px rgb(243 203 104 / 62%);
+}
+
+html[data-cc-signature="nutcracker"] .cc-ds-when {
+  border-radius: 0 8px 8px 0 !important;
+}
+
+html[data-cc-signature="nutcracker"] .cc-class:not(.is-now) {
+  box-shadow: inset 3px 0 0 var(--cc-hue), inset 0 0 0 1px rgb(217 168 67 / 34%);
+}
+
+html[data-cc-signature="nutcracker"] .cc-class.is-now {
+  box-shadow: inset 3px 0 0 var(--cc-hue), 0 0 0 2px #f3cb68;
+}
+
+html[data-cc-signature="nutcracker"] .cc-mk-subject:hover {
+  box-shadow: inset 0 0 0 1.5px #f3cb68;
 }
 
 html[data-cc-signature="nutcracker"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero) {
-  box-shadow: inset 0 0 0 1px rgb(243 203 104 / 45%), inset 0 3.5px 0 #c9382e !important;
+  box-shadow: inset 0 0 0 1px rgb(243 203 104 / 45%), inset 0 3.5px 0 #c9382e;
 }
 
 html[data-cc-signature="nutcracker"] .cc-mk-meter i {
   background-image: repeating-linear-gradient(90deg, rgb(255 245 212 / 36%) 0 1.5px, transparent 1.5px 5px) !important;
+}
+
+@media print {
+  html[data-cc-signature="nutcracker"] body::before,
+  html[data-cc-signature="nutcracker"] body::after,
+  html[data-cc-signature="nutcracker"] header#header::before,
+  html[data-cc-signature="nutcracker"] header#header::after {
+    display: none !important;
+  }
 }

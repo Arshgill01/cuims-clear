@@ -260,7 +260,7 @@
     if (!enabled) reveal();
   }
 
-  function init(settings) {
+  function init(settings, { speculative = false } = {}) {
     enabled = settings.lmsClear !== false && location.hash !== "#original";
     if (document.body.matches(".notloggedin") || document.querySelector("#login, .loginform")) {
       if (!document.querySelector(".cc-sign-in")) {
@@ -271,7 +271,7 @@
       return;
     }
     if (enabled && HOME.has(location.pathname)) {
-      location.replace(DIRECTORY);
+      if (!speculative) location.replace(DIRECTORY);
       return;
     }
     if (booted) {
@@ -348,8 +348,8 @@
     failsafe = setTimeout(reveal, 1500);
     whenReady(() => {
       const hintedOff = location.hash === "#original" || document.documentElement.classList.contains("cc-lms-original");
-      init({ lmsClear: !hintedOff });
-      chrome.storage.local.get({ lmsClear: true }, init);
+      init({ lmsClear: !hintedOff }, { speculative: true });
+      chrome.storage.local.get({ lmsClear: true }, (stored) => init(stored));
     });
   }
   start();

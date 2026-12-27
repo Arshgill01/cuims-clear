@@ -45,6 +45,8 @@ html[data-signature="chalk"] {
   --k-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='40' viewBox='0 0 60 40'%3E%3Cfilter id='r'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1' numOctaves='2' result='n'/%3E%3CfeDisplacementMap in='SourceGraphic' in2='n' scale='1.8'/%3E%3C/filter%3E%3Cpath d='M47 6.5C38 2.2 13 2.6 6.4 11.5 0.8 19.6 7.2 33.4 27 35.6 46 37.4 57.6 28.2 55.8 17.4 54.6 10.2 45 5.4 31 4.6' fill='none' stroke='%23f3d46a' stroke-width='2.2' stroke-linecap='round' filter='url(%23r)'/%3E%3C/svg%3E");
   /* Chalk's broken edge, as a mask. */
   --k-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cfilter id='e'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' seed='2'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.6 2.35'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23e)'/%3E%3C/svg%3E");
+  /* Seamless chalk-dust motes drifting slowly through the rail and hero. */
+  --k-motes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='%23eef0e6'%3E%3Ccircle cx='18' cy='22' r='1.1' opacity='.52'/%3E%3Ccircle cx='56' cy='46' r='.85' opacity='.42'/%3E%3Ccircle cx='104' cy='18' r='1.2' opacity='.58'/%3E%3Ccircle cx='142' cy='40' r='.9' opacity='.44'/%3E%3Ccircle cx='34' cy='86' r='.8' opacity='.38'/%3E%3Ccircle cx='82' cy='74' r='1.1' opacity='.5'/%3E%3Ccircle cx='128' cy='94' r='1.2' opacity='.55'/%3E%3Ccircle cx='22' cy='132' r='.95' opacity='.45'/%3E%3Ccircle cx='72' cy='122' r='1.25' opacity='.56'/%3E%3Ccircle cx='116' cy='144' r='.9' opacity='.42'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 /* ---- the board ---- */
@@ -76,10 +78,31 @@ html[data-signature="chalk"] .pane {
 /* ---- the frame ---- */
 
 html[data-signature="chalk"] .rail {
+  position: relative;
+  overflow: hidden;
+  contain: layout paint;
   border-right: 0;
   color: var(--k-wood-ink);
   background: var(--k-grain), linear-gradient(90deg, #3d281a 0%, #4d3322 46%, #432c1d 100%);
   box-shadow: inset -2px 0 0 var(--k-wood-dark), inset -5px 0 4px -2px rgb(0 0 0 / 35%), 3px 0 6px -2px rgb(0 0 0 / 45%);
+}
+
+html[data-signature="chalk"] .rail > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-signature="chalk"] .rail::before {
+  content: "";
+  position: absolute;
+  top: -160px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: var(--k-motes) 0 0 / 160px 160px repeat;
+  opacity: 0.3;
+  pointer-events: none;
 }
 
 html[data-signature="chalk"] .rail-tabs button {
@@ -215,14 +238,17 @@ html[data-signature="chalk"] .text-button {
 
 /* ---- boxes drawn in chalk ---- */
 
-html[data-signature="chalk"] :is(.course, .summary, .overall, .fc-card, .club-card, .leave, .goal, .gpa-teaser, .attendance-bar + .attendance-info) {
+html[data-signature="chalk"] :is(.course, .summary, .overall, .fc-card, .fc-subject, .club-card:not(.receipt-card):not(.wrapped-card), .leave, .goal, .gpa-teaser, .due-item, .rs-envelope, .mk-skills, .rs-shield, .rs-notice, .access-banner, .update-banner, .attendance-bar + .attendance-info) {
+  border-radius: 3px;
+}
+
+html[data-signature="chalk"] :is(.course, .summary, .overall, .fc-card, .fc-subject, .club-card:not(.receipt-card):not(.wrapped-card), .leave, .goal, .gpa-teaser, .due-item:not(.is-late), .rs-envelope, .mk-skills, .attendance-bar + .attendance-info):not(.tone-tight):not(.tone-low) {
   border: 1px solid transparent;
   border-image: var(--k-box) 10 / 10px / 0 stretch;
-  border-radius: 3px;
   background-color: rgb(238 240 230 / 3%);
 }
 
-html[data-signature="chalk"] :is(.course:nth-child(even), .leave:nth-of-type(even), .fc-card:nth-of-type(even)) {
+html[data-signature="chalk"] :is(.course:nth-child(even), .leave:nth-of-type(even), .fc-card:nth-of-type(even)):not(.tone-tight):not(.tone-low) {
   border-image-source: var(--k-box-2);
 }
 
@@ -298,6 +324,11 @@ html[data-signature="chalk"] .fc-hero {
   box-shadow: inset 0 0 0 1px rgb(238 240 230 / 10%), inset 0 0 18px rgb(0 0 0 / 35%);
 }
 
+html[data-signature="chalk"] .fc-hero > * {
+  position: relative;
+  z-index: 1;
+}
+
 html[data-signature="chalk"] .fc-hero::before {
   top: -14px;
   right: 10px;
@@ -308,6 +339,19 @@ html[data-signature="chalk"] .fc-hero::before {
   opacity: 0.08;
 }
 
+html[data-signature="chalk"] .fc-hero::after {
+  content: "";
+  position: absolute;
+  top: -160px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: var(--k-motes) 0 0 / 160px 160px repeat;
+  opacity: 0.28;
+  pointer-events: none;
+}
+
 /* Fields are slate too, ruled in chalk. */
 html[data-signature="chalk"] :is(input[type="text"], input[type="password"], .settings-select, .gpa-grade) {
   border-color: rgb(238 240 230 / 26%);
@@ -315,10 +359,20 @@ html[data-signature="chalk"] :is(input[type="text"], input[type="password"], .se
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* The figures are written on as the card appears (not the calculator's,
-     which changes with every keystroke). */
-  html[data-signature="chalk"] .fc-hero:not(.gpa-hero) .fc-big {
+  /* Drifting chalk dust in the rail and hero, and figures written on as
+     the card appears (not the calculator's, which changes on every key). */
+  html[data-signature="chalk"]:not([data-motion="off"]) .rail::before,
+  html[data-signature="chalk"]:not([data-motion="off"]) .fc-hero::after {
+    animation: k-motes 26s linear infinite;
+  }
+
+  html[data-signature="chalk"]:not([data-motion="off"]) .fc-hero:not(.gpa-hero) .fc-big {
     animation: k-write 420ms cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+
+  @keyframes k-motes {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(0, 160px, 0); }
   }
 
   @keyframes k-write {

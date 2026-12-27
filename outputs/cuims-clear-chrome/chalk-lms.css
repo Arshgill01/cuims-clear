@@ -42,3 +42,12 @@ html[data-cc-signature="chalk"] #cc-directory .cc-course-row:nth-of-type(even) {
 html[data-cc-signature="chalk"] #cc-toolbar {
   box-shadow: inset 0 -1.5px 0 rgb(238 240 230 / 22%);
 }
+
+@media print {
+  html[data-cc-signature="chalk"] body.cc-lms::before,
+  html[data-cc-signature="chalk"] body.cc-lms::after,
+  html[data-cc-signature="chalk"] #cc-toolbar::before,
+  html[data-cc-signature="chalk"] #cc-toolbar::after {
+    display: none !important;
+  }
+}

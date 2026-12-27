@@ -36,7 +36,8 @@
     }
     return rows.map((row) => {
       const known = credits[codeKey(row.code)];
-      return !String(row.credits ?? "").trim() && row.code && known != null ? { ...row, credits: String(known), fromPlan: true } : row;
+      const allowAutofill = !calc?.edited || row.credits === undefined;
+      return allowAutofill && !String(row.credits ?? "").trim() && row.code && known != null ? { ...row, credits: String(known), fromPlan: true } : row;
     });
   }
 
@@ -85,8 +86,8 @@
     const label = has
       ? `SGPA this semester ${gpa(semester.sgpa)} over ${credits(semester.credits)} credits${outlook.after != null && past.credits > 0 ? `; CGPA after it ${gpa(outlook.after)}` : ""}.`
       : "SGPA this semester: not worked out yet.";
-    return `<section class="fc-hero gpa-hero is-${has ? (semester.sgpa >= 6 ? "good" : semester.sgpa >= 5 ? "risk" : "low") : "none"}" aria-label="${esc(label)}" data-gpa-out="hero">
-      <div class="fc-hero-top">
+    return `<section class="fc-hero gpa-hero is-${has ? (semester.sgpa >= 6 ? "good" : semester.sgpa >= 5 ? "risk" : "low") : "none"}" aria-label="${esc(label)}">
+      <div class="fc-hero-top" data-gpa-out="hero">
         <div class="fc-hero-figure">
           <p class="fc-eyebrow">SGPA this semester</p>
           <p class="fc-big">${esc(gpa(semester.sgpa))}</p>
@@ -124,15 +125,18 @@
       : semester.counted
         ? `${credits(semester.points)} grade points over ${credits(semester.credits)} credits.`
         : "Grades are your guess until results are out.";
+    const plansHtml = missing
+      ? `<a class="text-button" href="${MY_COURSES_URL}" target="_blank" rel="noreferrer">Get credits from My Courses<span aria-hidden="true"> ↗</span></a> Each course's lecture plan on CUIMS states them; the page there reads them in.`
+      : fromPlan
+        ? "Credits from each course's lecture plan on CUIMS."
+        : "";
     return `<section class="leave gpa-card" aria-label="This semester">
-      <div class="section-head"><span class="section-label">This semester</span>${calc?.edited ? `<button type="button" class="text-button" data-gpa-reset>Start over</button>` : ""}</div>
+      <div class="section-head"><span class="section-label">This semester</span><span data-gpa-out="reset">${calc?.edited ? `<button type="button" class="text-button" data-gpa-reset>Start over</button>` : ""}</span></div>
       <div class="gpa-row gpa-head" aria-hidden="true"><span>Subject</span><span>Credits</span><span>Grade</span><span></span></div>
       <ol class="gpa-rows">${rows.map(subjectRow).join("")}</ol>
       <button type="button" class="text-button gpa-add" data-gpa-add>+ Add subject</button>
       <p class="gpa-note" data-gpa-out="note">${esc(note)}</p>
-      ${missing
-        ? `<p class="gpa-note gpa-plans"><a class="text-button" href="${MY_COURSES_URL}" target="_blank" rel="noreferrer">Get credits from My Courses<span aria-hidden="true"> ↗</span></a> Each course's lecture plan on CUIMS states them; the page there reads them in.</p>`
-        : fromPlan ? `<p class="gpa-note gpa-plans">Credits from each course's lecture plan on CUIMS.</p>` : ""}
+      <p class="gpa-note gpa-plans" data-gpa-out="plans"${plansHtml ? "" : " hidden"}>${plansHtml}</p>
     </section>`;
   }
 
@@ -214,7 +218,17 @@
     const live = [...view.querySelectorAll("[data-gpa-out]")];
     if (outputs.length !== live.length || outputs.some((node, index) => node.dataset.gpaOut !== live[index].dataset.gpaOut)) return false;
     outputs.forEach((node, index) => {
-      if (node.outerHTML !== live[index].outerHTML) live[index].replaceWith(node);
+      const current = live[index];
+      if (node.dataset.gpaOut === "hero") {
+        const freshHero = node.closest(".fc-hero");
+        const liveHero = current.closest(".fc-hero");
+        if (freshHero && liveHero) {
+          if (liveHero.className !== freshHero.className) liveHero.className = freshHero.className;
+          const aria = freshHero.getAttribute("aria-label") || "";
+          if (liveHero.getAttribute("aria-label") !== aria) liveHero.setAttribute("aria-label", aria);
+        }
+      }
+      if (node.outerHTML !== current.outerHTML) current.replaceWith(node);
     });
     return true;
   }

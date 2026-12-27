@@ -148,14 +148,34 @@
     return weeks.size ? [...weeks.values()].map(({ papers, ...week }) => week) : null;
   }
 
-  // The semester a day belongs to: the one it falls in (start to the day
-  // before the next one starts). Null before the first and after the last.
-  function semesterOf(calendar, number) {
+  // The semester a day belongs to (start to the day before the next one
+  // starts), along with its start and next-semester boundaries.
+  function semesterBounds(calendar, number) {
     const list = CALENDARS[calendar]?.semesters || [];
     for (let i = 0; i < list.length; i += 1) {
       const starts = dayNumber(list[i].starts);
       const next = dayNumber(list[i + 1] ? list[i + 1].starts : NEXT_YEAR_STARTS);
-      if (number >= starts && number < next) return list[i];
+      if (number >= starts && number < next) return { semester: list[i], starts, next };
+    }
+    return null;
+  }
+
+  // The semester a day belongs to: the one it falls in (start to the day
+  // before the next one starts). Null before the first and after the last.
+  function semesterOf(calendar, number) {
+    return semesterBounds(calendar, number)?.semester || null;
+  }
+
+  // The active semester if it still has teaching days ahead (lastDay >= today),
+  // otherwise the next upcoming semester on the calendar. Null once past the
+  // last semester listed.
+  function upcomingWindow(today, context = {}) {
+    const number = typeof today === "number" ? today : dayNumber(today);
+    if (number == null) return null;
+    const list = CALENDARS[calendarFor(context.calendar)]?.semesters || [];
+    for (const semester of list) {
+      const lastDay = dayNumber(semester.lastDay);
+      if (lastDay >= number) return { starts: dayNumber(semester.starts), lastDay, semester };
     }
     return null;
   }
@@ -168,13 +188,20 @@
     if (number == null) return null;
     const text = dayKey(number);
     if (HOLIDAYS[text]) return { kind: "holiday", label: HOLIDAYS[text] };
-    const semester = semesterOf(calendarFor(context.calendar), number);
-    if (!semester) return null;
+    const found = semesterBounds(calendarFor(context.calendar), number);
+    if (!found) return null;
+    const { semester, starts: semStart, next: nextSemStart } = found;
     if (number > dayNumber(semester.lastDay)) return { kind: "over", label: "Classes are over for the semester" };
     for (const item of semester.breaks) {
       if (number >= dayNumber(item.from) && number <= dayNumber(item.to)) return { kind: "break", label: item.label };
     }
-    const fromSheet = (sheetTests(context.exams) || []).filter((week) => week.from >= dayNumber(semester.starts));
+    // Scope date sheet rows to this semester before picking each MST-n week
+    // so an earlier semester's MST-1 never masks the current semester's.
+    const semExams = (context.exams || []).filter((exam) => {
+      const day = dayNumber(exam?.day);
+      return day != null && day >= semStart && (nextSemStart == null || day < nextSemStart);
+    });
+    const fromSheet = sheetTests(semExams) || [];
     const sheetNumbers = new Set(fromSheet.map((week) => week.n));
     const tests = [
       ...fromSheet,
@@ -217,4 +244,5 @@
   api.noClassReason = noClassReason;
   api.lastTeachingDay = lastTeachingDay;
   api.semesterStart = semesterStart;
+  api.upcomingWindow = upcomingWindow;
 })(globalThis);

@@ -20,13 +20,26 @@ writeFileSync(path.join(extensionDir, "manifest.json"), JSON.stringify(manifest)
 // This test bridge/telemetry is only in the disposable copy. Never packaged.
 writeFileSync(path.join(extensionDir, "test-control.js"), `
 if (!globalThis.__ccTest) {
-  globalThis.__ccTest = { reads: 0, scans: 0, scanMs: 0, paintMs: [] };
+  globalThis.__ccTest = { reads: 0, scans: 0, scanMs: 0, paintMs: [], innerTextReads: 0 };
   const original = getComputedStyle;
   globalThis.getComputedStyle = (...args) => { __ccTest.reads += 1; return original(...args); };
+  try {
+    const bodyProto = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "innerText");
+    if (bodyProto?.get) {
+      Object.defineProperty(HTMLElement.prototype, "innerText", {
+        configurable: true,
+        get() {
+          if (this === document.body) __ccTest.innerTextReads += 1;
+          return bodyProto.get.call(this);
+        },
+        set: bodyProto.set,
+      });
+    }
+  } catch {}
   document.addEventListener("cc-test-command", (event) => {
     const command = JSON.parse(event.detail);
     const finish = () => {
-      if (command.reset) { __ccTest.reads = 0; __ccTest.scans = 0; __ccTest.scanMs = 0; __ccTest.paintMs = []; }
+      if (command.reset) { __ccTest.reads = 0; __ccTest.scans = 0; __ccTest.scanMs = 0; __ccTest.paintMs = []; __ccTest.innerTextReads = 0; }
       if (command.repaint) CuimsPageTheme.repaint([document.querySelector(command.repaint)]);
       document.documentElement.setAttribute("data-cc-test-reply", JSON.stringify({ id: command.id, ...__ccTest, retained: globalThis.CuimsPageTheme?.metrics?.() }));
     };
@@ -84,7 +97,7 @@ try {
   const page = (await browser.pages())[0] || await browser.newPage();
   await browser.installExtension(extensionDir);
   // installExtension resolves before Firefox has registered every script.
-  await new Promise((resolve) => setTimeout(resolve, 500));
+  await new Promise((resolve) => setTimeout(resolve, name === "firefox" ? 900 : 500));
   page.on("pageerror", (error) => errors.push({ message: error.message, stack: error.stack }));
   await page.setRequestInterception(true);
   let delayPage2 = false;
@@ -142,7 +155,11 @@ try {
     return { ms, nodesAdded, identity: first === list.querySelector(".cc-course-row"), visible: [...list.querySelectorAll(".cc-course-row")].filter((row) => !row.hidden).length };
   });
   assert.equal(search.visible, 1);
-  if (!baseline) { assert.equal(search.nodesAdded, 0); assert.equal(search.identity, true); }
+  if (!baseline) {
+    assert.equal(search.nodesAdded, 0);
+    assert.equal(search.identity, true);
+    assert.ok(search.ms < 400, `80-iteration LMS search took ${search.ms.toFixed(1)}ms (expected < 400ms)`);
+  }
   report.search = search;
   report.checks.push("course code search, empty search and keyboard focus");
   await page.focus("#cc-course-search");
@@ -207,8 +224,41 @@ try {
   await command({ reset: true });
   for (let i = 0; i < 5; i++) { await command({ repaint: "#fixture-bulk" }); await settle(); }
   const metrics = await command({});
-  report.theme = { reads: metrics.reads, scans: metrics.scans, scanMs: metrics.scanMs, paintMs: metrics.paintMs };
-  if (!baseline) assert.equal(metrics.scans, 0, "theme colours must not trigger full-page overlay scans");
+  const maxPaintMs = Math.max(0, ...(metrics.paintMs || []));
+  report.theme = { reads: metrics.reads, scans: metrics.scans, scanMs: metrics.scanMs, paintMs: metrics.paintMs, maxPaintMs };
+  if (!baseline) {
+    assert.equal(metrics.scans, 0, "theme colours must not trigger full-page overlay scans");
+    assert.ok(maxPaintMs < 500, `theme repaint peaked at ${maxPaintMs.toFixed(1)}ms (expected < 500ms)`);
+  }
+  // Normal inner-page mutation benchmark: toggling benign body class & mutating
+  // text inside #fixture-bulk must not cause document.body.innerText stalls,
+  // theme repaints, or slow mutation scans.
+  if (!baseline) {
+    await command({ reset: true });
+    const mutBench = await page.evaluate(() => {
+      const t0 = performance.now();
+      document.body.classList.add("loaded");
+      const spans = document.querySelectorAll("#fixture-bulk .card span");
+      for (let i = 0; i < Math.min(20, spans.length); i += 1) {
+        spans[i].firstChild.nodeValue = `Course ${i} updated`;
+      }
+      return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(performance.now() - t0))));
+    });
+    const mutMetrics = await command({});
+    const mutMaxPaint = Math.max(0, ...(mutMetrics.paintMs || []));
+    report.mutationBenchmark = {
+      ms: mutBench,
+      reads: mutMetrics.reads,
+      scans: mutMetrics.scans,
+      scanMs: mutMetrics.scanMs,
+      innerTextReads: mutMetrics.innerTextReads,
+      maxPaintMs: mutMaxPaint,
+    };
+    assert.equal(mutMetrics.innerTextReads, 0, "inner-page mutations must not stall on document.body.innerText");
+    assert.ok(mutMaxPaint < 50, `benign body class toggle triggered slow theme paint (${mutMaxPaint.toFixed(1)}ms)`);
+    assert.ok(mutBench < 250 && mutMetrics.scanMs < 150, `inner-page mutation took ${mutBench.toFixed(1)}ms (scan ${mutMetrics.scanMs.toFixed(1)}ms)`);
+    report.checks.push("normal inner-page mutations avoid body.innerText stalls and handle mutations fast");
+  }
   // Native colour meaning and contrast after repaint and a theme switch.
   const colour = await page.$eval("#fixture-bulk .card span", (node) => ({ colour: getComputedStyle(node).color, bg: getComputedStyle(node.closest(".card")).backgroundColor }));
   assert.notEqual(colour.bg, "rgb(255, 255, 255)");
@@ -261,6 +311,13 @@ try {
   await page.waitForFunction(() => !document.querySelector("#cc-cuims-theme"));
   assert.equal(await page.$eval("#fixture-bulk .card", (node) => node.style.color), "");
   report.checks.push("light/dark/default theme switching restores portal styles");
+  // Default-theme no-cloak check: with theme="clear", data-cc-cloak is never set at DOMContentLoaded.
+  if (!baseline) {
+    await page.goto(`${ORIGIN}/StudentHome.aspx`, { waitUntil: "domcontentloaded" });
+    const cloaked = await page.evaluate(() => document.documentElement.hasAttribute("data-cc-cloak"));
+    assert.equal(cloaked, false, "default theme must never cloak StudentHome at DOMContentLoaded");
+    report.checks.push("default theme skips cloak at DOMContentLoaded");
+  }
   report.requests = { directory: requestCount, live: 0 };
   assert.deepEqual(errors, []);
   report.errors = errors;

@@ -49,6 +49,18 @@
     if (notice) note.textContent = notice.text;
   }
 
+  function renderShapes(next) {
+    shapes = next && typeof next === "object" ? next : {};
+    paint();
+  }
+
+  function init(initialShapes) {
+    renderShapes(initialShapes);
+  }
+
+  api.renderShapes = renderShapes;
+  api.init = init;
+
   copy?.addEventListener("click", async () => {
     const broken = new Set(brokenPages(shapes).map((page) => page.kind));
     const report = {
@@ -63,13 +75,15 @@
     resetTimer = setTimeout(() => (copy.textContent = "Copy details"), 2500);
   });
 
-  chrome.storage.local.get({ cuimsPageShapes: {} }, (stored) => {
-    shapes = stored.cuimsPageShapes || {};
-    paint();
-  });
+  if (api.initialShapes !== undefined) {
+    renderShapes(api.initialShapes);
+  } else if (!api.managed) {
+    chrome.storage.local.get({ cuimsPageShapes: {} }, (stored) => {
+      renderShapes(stored.cuimsPageShapes);
+    });
+  }
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local" || !changes.cuimsPageShapes) return;
-    shapes = changes.cuimsPageShapes.newValue || {};
-    paint();
+    renderShapes(changes.cuimsPageShapes.newValue);
   });
 })(globalThis);

@@ -62,10 +62,28 @@
     if (HOME.has(location.pathname)) location.replace(DIRECTORY);
   }
 
+  function syncVisibility() {
+    if (!root?.dataset) return;
+    if (document.hidden) root.dataset.ccPaused = "1";
+    else delete root.dataset.ccPaused;
+  }
+
   hide();
   applyTheme(themes?.mirrored());
+  themes?.applyMotionToPortal?.(document, themes.mirroredMotion?.() !== false);
+  syncVisibility();
+  document.addEventListener?.("visibilitychange", syncVisibility);
   themes?.load().then(applyTheme);
   themes?.onChange(applyTheme);
+  try {
+    themes?.loadMotion?.()?.then((on) => themes.applyMotionToPortal?.(document, on));
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[themes?.MOTION_KEY]) return;
+      const on = changes[themes.MOTION_KEY].newValue !== false;
+      themes.mirrorMotion?.(on);
+      themes.applyMotionToPortal?.(document, on);
+    });
+  } catch {}
   try {
     chrome.storage.local.get({ lmsClear: true }, (settings) => apply(settings.lmsClear !== false));
   } catch {

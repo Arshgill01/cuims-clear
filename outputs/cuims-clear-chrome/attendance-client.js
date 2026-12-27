@@ -305,6 +305,8 @@
     let page = await optionalPage(request, target);
     if (!api.hasTimetable(page.html)) {
       page = await postForm(request, target, { ...api.hiddenFields(page.html), __EVENTTARGET: TIMETABLE_TARGET, __EVENTARGUMENT: "" });
+      if (isLoginUrl(page.url) || api.isLoginDocument(page.html)) throw coded("signed-out");
+      if (isErrorPage(page.url)) throw coded("page-limit");
     }
     return api.parseTimetable(checkShape("timetable", page).html);
   }

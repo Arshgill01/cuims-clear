@@ -7,15 +7,16 @@
   const esc = (value) => A().escapeHtml(value);
   const MAX_CHANGES = 6;
 
-  const dayLabel = (key, year = false) =>
-    `${new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).format(new Date(`${key}T00:00:00Z`))}${year ? ` ${key.slice(0, 4)}` : ""}`;
+  const DAY_FMT = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+  const SHORT_FMT = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+  const dayLabel = (key, year = false) => `${DAY_FMT.format(new Date(`${key}T00:00:00Z`))}${year ? ` ${key.slice(0, 4)}` : ""}`;
   const clock12 = (minutes) => `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, "0")} ${minutes < 720 ? "AM" : "PM"}`;
 
   // "25 Sep" or "14–18 Sep", from the application in the current leave read.
   function leaveDays(app) {
     const days = app?.days || [];
     if (!days.length) return "";
-    const short = (key) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" }).format(new Date(`${key}T00:00:00Z`));
+    const short = (key) => SHORT_FMT.format(new Date(`${key}T00:00:00Z`));
     return days.length === 1 ? short(days[0]) : `${short(days[0])}–${short(days.at(-1))}`;
   }
 

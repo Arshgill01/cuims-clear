@@ -36,8 +36,10 @@
     return value == null ? "—" : `${(Math.round(value * 10) / 10).toFixed(1)}%`;
   }
 
+  let campusFormat = null;
+
   function campusParts(date) {
-    const parts = new Intl.DateTimeFormat("en-US", {
+    campusFormat ||= new Intl.DateTimeFormat("en-US", {
       timeZone: CAMPUS_TZ,
       weekday: "short",
       year: "numeric",
@@ -46,7 +48,8 @@
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-    }).formatToParts(date);
+    });
+    const parts = campusFormat.formatToParts(date);
     const pick = (type) => parts.find((part) => part.type === type)?.value || "";
     const hour = Number(pick("hour")) % 24;
     return {

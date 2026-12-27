@@ -1,13 +1,14 @@
 /* ---- St. Moritz 1928 on CUIMS ----
    The Swiss winter railway poster on the portal: warm lithograph paper grain,
-   full-width Bernina crimson and Alpine spruce topbar stripe, Matterhorn
-   peaks tucked into the header gap, Swiss station shortcut tiles and crisp
-   portlet frames. Text keeps CUIMS's own sans. cuims-theme.js sets
+   Bernina crimson and Alpine spruce stripe attached to the header, rotating
+   Alpine snowflake crest, Swiss station shortcut tiles and crisp portlet
+   frames. Text keeps CUIMS's own sans. cuims-theme.js sets
    data-cc-signature="alpine" only while this theme restyles CUIMS. */
 
 html[data-cc-signature="alpine"] {
-  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --a-peaks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='70' viewBox='0 0 220 70'%3E%3Cpath d='M0 70 L54 26 L82 48 L124 14 L168 56 L196 34 L220 70 Z' fill='%23193829' fill-opacity='.095'/%3E%3Cpath d='M124 14 L144 50 L127 42 L116 54 Z' fill='%23ffffff' fill-opacity='.38'/%3E%3Cline x1='24' y1='60' x2='186' y2='10' stroke='%23b8292f' stroke-opacity='.24' stroke-width='1'/%3E%3C/svg%3E");
+  --a-crest: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='-24 -24 48 48'%3E%3Cg stroke='%23193829' stroke-width='1.2' stroke-linecap='round' fill='none'%3E%3Cline x1='0' y1='-20' x2='0' y2='20'/%3E%3Cline x1='-20' y1='0' x2='20' y2='0'/%3E%3Cline x1='-14' y1='-14' x2='14' y2='14'/%3E%3Cline x1='14' y1='-14' x2='-14' y2='14'/%3E%3Cpath d='M-4 -14 L0 -18 L4 -14 M-4 14 L0 18 L4 14 M-14 -4 L-18 0 L-14 4 M14 -4 L18 0 L14 4'/%3E%3Ccircle r='5.5' stroke-dasharray='2.4 2.4'/%3E%3C/g%3E%3Ccircle r='2.3' fill='%23b8292f'/%3E%3C/svg%3E");
 }
 
 html[data-cc-signature="alpine"] body::after {
@@ -17,20 +18,6 @@ html[data-cc-signature="alpine"] body::after {
   z-index: 2147483000;
   pointer-events: none;
   background-image: var(--a-grain);
-  mix-blend-mode: multiply;
-}
-
-/* Full-width Bernina crimson & Alpine spruce railway stripe below the fixed header. */
-html[data-cc-signature="alpine"] body::before {
-  content: "";
-  position: fixed;
-  top: 72px;
-  left: 0;
-  right: 0;
-  height: 5px;
-  z-index: 2147482000;
-  pointer-events: none;
-  background: linear-gradient(180deg, #b8292f 0 2.5px, #193829 2.5px 5px);
 }
 
 html[data-cc-signature="alpine"] header#header {
@@ -38,6 +25,44 @@ html[data-cc-signature="alpine"] header#header {
   background-repeat: no-repeat !important;
   background-position: 61% bottom !important;
   box-shadow: 0 4px 14px rgb(28 40 51 / 10%) !important;
+}
+
+/* Rotating Alpine snowflake crest inside header#header (never clips dropdowns). */
+html[data-cc-signature="alpine"] header#header::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 61%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  background: var(--a-crest) center / contain no-repeat;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+/* Bernina crimson & Alpine spruce railway stripe attached directly to header#header. */
+html[data-cc-signature="alpine"] header#header::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 5px;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(180deg, #b8292f 0 2.5px, #193829 2.5px 5px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-cc-signature="alpine"]:not([data-cc-motion="off"]):not([data-cc-paused="1"]) header#header::before {
+    animation: a-crest 42s linear infinite;
+  }
+
+  @keyframes a-crest {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
 }
 
 html[data-cc-signature="alpine"] #uims_sidebar {
@@ -110,15 +135,47 @@ html[data-cc-signature="alpine"] :is(.inner-wrapper .form_header, .inner-wrapper
 /* Tidied CUIMS cards (timetable, date sheet, Marks View, Result). */
 html[data-cc-signature="alpine"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-ds-exam, .cc-mk-subject, .cc-class) {
   border-radius: 5px !important;
-  box-shadow: inset 0 0 0 1px #c2b396 !important;
+}
+
+html[data-cc-signature="alpine"] :is(.cc-res-plan, .cc-ds-exam:not(.is-lead), .cc-mk-subject:not(:hover)) {
+  box-shadow: inset 0 0 0 1px #c2b396;
+}
+
+html[data-cc-signature="alpine"] .cc-ds-exam.is-lead {
+  box-shadow: inset 0 0 0 1.5px #1b3142;
+}
+
+html[data-cc-signature="alpine"] .cc-ds-when {
+  border-radius: 0 5px 5px 0 !important;
+}
+
+html[data-cc-signature="alpine"] .cc-class:not(.is-now) {
+  box-shadow: inset 3px 0 0 var(--cc-hue), inset 0 0 0 1px #c2b396;
+}
+
+html[data-cc-signature="alpine"] .cc-class.is-now {
+  box-shadow: inset 3px 0 0 var(--cc-hue), 0 0 0 2px #1b3142;
+}
+
+html[data-cc-signature="alpine"] .cc-mk-subject:hover {
+  box-shadow: inset 0 0 0 1.5px #1b3142;
 }
 
 html[data-cc-signature="alpine"] :is(.cc-tt-hero, .cc-mk-hero, .cc-res-hero) {
-  box-shadow: inset 0 0 0 1px #c2b396, inset 0 3.5px 0 #1b3142 !important;
+  box-shadow: inset 0 0 0 1px #c2b396, inset 0 3.5px 0 #1b3142;
 }
 
 html[data-cc-signature="alpine"] .cc-mk-meter {
   background:
     repeating-linear-gradient(90deg, rgb(28 40 51 / 16%) 0 1px, transparent 1px 10%),
     #dfd4be !important;
+}
+
+@media print {
+  html[data-cc-signature="alpine"] body::before,
+  html[data-cc-signature="alpine"] body::after,
+  html[data-cc-signature="alpine"] header#header::before,
+  html[data-cc-signature="alpine"] header#header::after {
+    display: none !important;
+  }
 }

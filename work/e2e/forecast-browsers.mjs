@@ -24,7 +24,7 @@ const server = http.createServer((request, response) => {
   let body = "";
   request.on("data", (chunk) => (body += chunk));
   request.on("end", () => {
-    response.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+    response.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*", connection: "close" });
     response.end("ok");
     finish(JSON.parse(body));
   });
@@ -37,7 +37,17 @@ const endpoint = `http://127.0.0.1:${server.address().port}/report`;
 // stays deterministic during winter/summer breaks.
 const FROZEN_MS = Date.UTC(2026, 9, 16, 5, 30);
 const { snapshot, history } = semester({ until: "2026-10-15" });
-const seed = { attendanceSnapshot: { ...snapshot, fetchedAt: "NOW" }, attendanceHistory: history, attendanceStatus: null, popupView: "forecast", rateNudge: { done: true } };
+// Ensure Monday (the default planner day after IST-2) is a heavy 8-class day
+// so interaction latency benchmarks stress the planner & expand/calendar paths.
+const EXTRA_MON_SLOTS = [
+  { weekday: "mon", start: 8 * 60 + 40, end: 9 * 60 + 30, shortCode: "24CSP-305", title: "Competitive Coding-II", kind: "P" },
+  { weekday: "mon", start: 10 * 60 + 30, end: 11 * 60 + 20, shortCode: "24TDT-312", title: "Aptitude-III", kind: "L" },
+  { weekday: "mon", start: 12 * 60 + 10, end: 13 * 60, shortCode: "24CSH-306", title: "Software Engineering", kind: "L" },
+  { weekday: "mon", start: 14 * 60, end: 14 * 60 + 50, shortCode: "24UCT-310", title: "Universal Human Values", kind: "L" },
+  { weekday: "mon", start: 15 * 60, end: 15 * 60 + 50, shortCode: "24CST-302", title: "Computer Networks", kind: "L" },
+];
+const heavySnapshot = { ...snapshot, slots: [...snapshot.slots, ...EXTRA_MON_SLOTS] };
+const seed = { attendanceSnapshot: { ...heavySnapshot, fetchedAt: "NOW" }, attendanceHistory: history, attendanceStatus: null, popupView: "forecast", rateNudge: { done: true } };
 
 const manifest = JSON.parse(readFileSync(path.join(extensionDir, "manifest.json"), "utf8"));
 manifest.host_permissions.push("http://127.0.0.1/*");
@@ -61,6 +71,7 @@ writeFileSync(path.join(extensionDir, "manifest.json"), JSON.stringify(manifest)
 const driver = async (endpoint, seed) => {
   const checks = [];
   const errors = [];
+  const perf = {};
   window.addEventListener("error", (event) => errors.push(event.message));
   const wait = async (predicate, timeout = 12000) => {
     const end = Date.now() + timeout;
@@ -69,12 +80,19 @@ const driver = async (endpoint, seed) => {
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   };
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve()));
   const check = (condition, message) => {
     if (!condition) throw new Error(message);
     checks.push(message);
   };
   const stored = (key) => new Promise((resolve) => chrome.storage.local.get(key, (data) => resolve(data[key])));
   const view = () => document.querySelector("#view-forecast");
+  let storageWrites = 0;
+  const origStorageSet = chrome.storage.local.set.bind(chrome.storage.local);
+  chrome.storage.local.set = (items, cb) => {
+    storageWrites += 1;
+    return origStorageSet(items, cb);
+  };
   try {
     if (!sessionStorage.getItem("forecast-seeded")) {
       sessionStorage.setItem("forecast-seeded", "1");
@@ -97,9 +115,15 @@ const driver = async (endpoint, seed) => {
     await wait(() => !view().hidden && view().querySelector(".fc-hero"));
 
     const open = [...view().querySelectorAll(".fc-class")].find((row) => !row.classList.contains("is-attend")) || view().querySelector(".fc-class");
+    const dayClassCount = view().querySelectorAll(".fc-class").length;
+    check(dayClassCount >= 8, `heavy planner day has ${dayClassCount} classes (>= 8)`);
     const key = open.dataset.planKey;
+    const tSkip0 = performance.now();
     open.click();
+    await nextFrame();
+    perf.skipMs = performance.now() - tSkip0;
     await wait(() => view().querySelector(".fc-impact"));
+    check(perf.skipMs < 250, `heavy 8-class-day skip click completes in ${perf.skipMs.toFixed(1)}ms (< 250ms)`);
     check(document.activeElement?.dataset?.planKey === key, "focus stays on the planned class");
     check((await stored("attendancePlan"))?.keys?.includes(key), "the plan is saved");
     check(/planned skip/.test(view().querySelector(".fc-eyebrow").textContent), "hero says the plan is included");
@@ -112,9 +136,36 @@ const driver = async (endpoint, seed) => {
     await wait(() => view().querySelector(`[data-plan-day="${day.dataset.planDay}"]`).getAttribute("aria-pressed") === "true");
     check(true, "another day can be planned");
 
+    // Heavy 8-class-day subject expand benchmark: fast + zero storage.local.set writes.
+    storageWrites = 0;
+    const tExp0 = performance.now();
     view().querySelector("[data-subject]").click();
+    await nextFrame();
+    perf.expandMs = performance.now() - tExp0;
+    const expandWrites = storageWrites;
     await wait(() => view().querySelector(".fc-detail svg"));
     check(view().querySelector("[data-subject]").getAttribute("aria-expanded") === "true", "a subject opens with its own chart");
+    check(perf.expandMs < 250, `subject expand completes in ${perf.expandMs.toFixed(1)}ms (< 250ms)`);
+    check(expandWrites === 0, `subject expand triggers 0 storage.local.set writes (got ${expandWrites})`);
+
+    // Calendar arrow-key navigation benchmark: fast + zero storage.local.set writes.
+    view().querySelector("[data-cal-toggle]").click();
+    await wait(() => view().querySelector(".fc-cal"));
+    storageWrites = 0;
+    const tCal0 = performance.now();
+    const activeCalDay = view().querySelector('.fc-cal [data-cal-day][tabindex="0"]') || view().querySelector(".fc-cal [data-cal-day]:not([disabled])");
+    activeCalDay.focus();
+    activeCalDay.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await nextFrame();
+    const afterRight = view().querySelector('.fc-cal [data-cal-day][tabindex="0"]') || activeCalDay;
+    afterRight.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await nextFrame();
+    perf.calNavMs = performance.now() - tCal0;
+    const calNavWrites = storageWrites;
+    check(perf.calNavMs < 250, `.fc-cal arrow navigation completes in ${perf.calNavMs.toFixed(1)}ms (< 250ms)`);
+    check(calNavWrites === 0, `.fc-cal arrow navigation triggers 0 storage.local.set writes (got ${calNavWrites})`);
+    view().querySelector("[data-cal-close]").click();
+    await wait(() => !view().querySelector(".fc-cal"));
 
     const before = view().querySelector(".fc-eyebrow").textContent;
     view().querySelector("[data-end-step='7']").click();
@@ -148,7 +199,7 @@ const driver = async (endpoint, seed) => {
   } catch (error) {
     errors.push(String(error?.stack || error));
   }
-  await fetch(endpoint, { method: "POST", body: JSON.stringify({ checks, errors }) });
+  await fetch(endpoint, { method: "POST", body: JSON.stringify({ checks, errors, perf }) });
 };
 writeFileSync(
   path.join(extensionDir, "forecast-clock-test.js"),
@@ -182,9 +233,14 @@ try {
     await page.setViewport({ width: 440, height: 600 });
     await page.goto(`chrome-extension://${id}/popup.html`);
   }
-  report = await Promise.race([result, new Promise((_, reject) => setTimeout(() => reject(new Error("no report in 60 s")), 60_000))]);
+  let timer;
+  report = await Promise.race([
+    result,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("no report in 60 s")), 60_000); }),
+  ]).finally(() => clearTimeout(timer));
 } finally {
   await browser.close();
+  server.closeAllConnections?.();
   server.close();
   rmSync(temp, { recursive: true, force: true });
 }

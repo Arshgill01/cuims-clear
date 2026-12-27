@@ -5,9 +5,10 @@
   const action = chrome.action || chrome.browserAction;
   if (!themes || !action?.setIcon) return;
 
-  function paint(id) {
+  function paint(id, initial) {
     try {
       if (id === themes.DEFAULT || typeof OffscreenCanvas !== "function") {
+        if (initial && id === themes.DEFAULT) return;
         const path = chrome.runtime.getManifest().action?.default_icon;
         if (path) action.setIcon({ path });
         return;
@@ -16,6 +17,6 @@
     } catch {}
   }
 
-  themes.load().then(paint);
-  themes.onChange(paint);
+  themes.load().then((id) => paint(id, true));
+  themes.onChange((id) => paint(id, false));
 })();

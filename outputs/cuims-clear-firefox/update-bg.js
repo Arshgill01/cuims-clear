@@ -23,9 +23,15 @@ function startUpdates() {
   const KNOWN_WAIT_MS = 10_000;
   const IDLE_WAIT_MS = 60_000;
   let checking = null;
+  let lastCheckedAt = 0;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const load = () => chrome.storage.local.get({ updateInfo: null }).then(({ updateInfo }) => U.normalize(updateInfo));
+  const load = () =>
+    chrome.storage.local.get({ updateInfo: null }).then(({ updateInfo }) => {
+      const info = U.normalize(updateInfo);
+      lastCheckedAt = info.checkedAt;
+      return info;
+    });
 
   function paintBadge(info) {
     if (!action?.setBadgeText) return;
@@ -43,6 +49,7 @@ function startUpdates() {
   }
 
   async function save(info) {
+    lastCheckedAt = U.normalize(info).checkedAt;
     await chrome.storage.local.set({ updateInfo: info });
     paintBadge(info);
     return info;
@@ -146,6 +153,7 @@ function startUpdates() {
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const type = message?.type;
     if (type === "cuims-clear:tab-page" && fromCuimsTab(sender)) {
+      if (lastCheckedAt > 0 && !U.due({ checkedAt: lastCheckedAt }, Date.now())) return;
       cuimsKeepAwake(() => check()).catch(() => {});
       return;
     }

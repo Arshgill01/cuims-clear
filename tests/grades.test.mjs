@@ -5,12 +5,13 @@ import { readFileSync } from "node:fs";
 import { fakeCuims, memoryStorage, TIMETABLE_HTML } from "./fake-cuims.mjs";
 import { contentSource } from "./content-source.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "gpa-view.js", "result-view.js", "attendance-client.js", "attendance-daemon.js"];
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "marks-model.js", "marks-view.js", "gpa-view.js", "result-view.js", "lecture-plan.js", "attendance-client.js", "attendance-daemon.js"];
 const context = vm.createContext({ URL, URLSearchParams, Headers, AbortSignal, TextEncoder, Intl, Date, Math, JSON, console, setTimeout });
 for (const name of FILES) vm.runInContext(readFileSync(new URL(`../outputs/cuims-clear-firefox/${name}`, import.meta.url), "utf8"), context, { filename: name });
 const A = context.CuimsAttendance;
 const M = context.CuimsMarks;
 const R = context.CuimsResultView;
+const L = context.CuimsLecturePlan;
 const fixture = (name) => readFileSync(new URL(`./fixtures/cuims/${name}`, import.meta.url), "utf8");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const near = (actual, expected, label = "") => assert.ok(Math.abs(actual - expected) < 0.005, `${label} ${actual} ≠ ${expected}`);
@@ -273,4 +274,273 @@ test("Result view: unseal hides grades until opened, Traffic Shield calms portal
   assert.equal(cleared.sgpa, null);
   assert.equal(cleared.cgpa, null);
   assert.deepEqual(cleared.courses, []);
+});
+
+test("staged/partial result.aspx: blank or 0.00 SGPA, wrapped spans, stale CGPA, E/I/AB/RL/blank grades, missing credits, duplicates, Qualified", () => {
+  // gradeKind & GRADE_POINTS for CU reappear/incomplete/fail/pass/pending tokens.
+  assert.equal(M.GRADE_POINTS.E, 0);
+  assert.equal(M.GRADE_POINTS.I, 0);
+  assert.equal(M.gradeKind("A+"), "graded");
+  assert.equal(M.gradeKind("E"), "graded");
+  assert.equal(M.gradeKind("I"), "graded");
+  assert.equal(M.gradeKind("AB"), "fail");
+  assert.equal(M.gradeKind("RL"), "pending");
+  assert.equal(M.gradeKind(""), "pending");
+  assert.equal(M.gradeKind("-"), "pending");
+  assert.equal(M.gradeKind("Qualified"), "pass");
+
+  // Wrapped <span>SGPA : </span><span>8.78</span> header parses cleanly.
+  const wrappedHtml = `<span id="x_lblCGPA">8.28</span><table id="x_dlResult"><tr><td>
+    <div id="x_dlResult_div_sticky_0"><span>Semester : </span><span id="x_dlResult_lblSem_0">2</span><span>SGPA : </span><span>8.78</span></div>
+    <table><tr><td>24CSH-103</td><td>Data Structures</td><td>4.00</td><td>B+</td></tr></table>
+  </td></tr></table>`;
+  assert.equal(M.parseResultPage(wrappedHtml).semesters[0].sgpa, 8.78);
+
+  // Staged Sem 2 with SGPA : 0.00, stale prior lblCGPA (7.78), pending RL/blank, detained E, missing credits, and duplicate semester block.
+  const stagedHtml = `<span id="x_lblCGPA">7.78</span><table id="x_dlResult">
+    <tr><td>
+      <div id="x_dlResult_div_sticky_0">Semester : <span id="x_dlResult_lblSem_0">2</span> SGPA : 0.00</div>
+      <table>
+        <tr><td>24CSH-103</td><td>Data Structures</td><td>4.00</td><td>A</td></tr>
+        <tr><td>24CST-104</td><td>Digital Electronics</td><td>3.00</td><td>RL</td></tr>
+        <tr><td>24CSP-105</td><td>Programming Lab</td><td>2.00</td><td>E</td></tr>
+        <tr><td>24CST-106</td><td>Operating Systems</td><td>--</td><td>A</td></tr>
+        <tr><td>24CST-107</td><td>Pending Course</td><td>3.00</td><td></td></tr>
+      </table>
+    </td></tr>
+    <tr><td>
+      <div id="x_dlResult_div_sticky_1">Semester : <span id="x_dlResult_lblSem_1">2</span> SGPA : </div>
+      <table>
+        <tr><td>24CST-104</td><td>Digital Electronics</td><td>3.00</td><td>B+</td></tr>
+      </table>
+    </td></tr>
+    <tr><td>
+      <div id="x_dlResult_div_sticky_2">Semester : <span id="x_dlResult_lblSem_2">1</span> SGPA : 7.78</div>
+      <table>
+        <tr><td>24SMT-101</td><td>Calculus</td><td>4.00</td><td>B</td></tr>
+        <tr><td>24ENG-102</td><td>Communication Skills</td><td>2.00</td><td>A</td></tr>
+        <tr><td>24CST-103</td><td>Programming in C</td><td>3.00</td><td>B+</td></tr>
+      </table>
+    </td></tr>
+  </table>`;
+  const parsed = plain(M.parseResultPage(stagedHtml));
+  assert.equal(parsed.semesters.length, 2, "duplicate Sem 2 blocks merge into one");
+  const sem2 = parsed.semesters.find((s) => s.sem === 2);
+  assert.equal(sem2.courses.find((c) => c.code === "24CST-104").grade, "B+", "duplicate block upgrades RL to B+");
+  assert.equal(sem2.courses.find((c) => c.code === "24CST-106").credits, null, "non-numeric credits parse as null");
+
+  const latest = plain(M.latestSemester(parsed));
+  assert.equal(latest.sem, 2);
+  assert.equal(latest.officialSgpa, null, "0.00 placeholder SGPA is rejected");
+  assert.equal(latest.sgpaProvisional, true);
+  assert.equal(latest.officialCgpa, null, "stale prior lblCGPA is rejected");
+  assert.equal(latest.cgpaProvisional, true);
+  assert.equal(latest.provisional, true);
+  assert.equal(latest.partial, true);
+  assert.equal(latest.pendingCount, 2, "blank grade and missing-credit course both count as pending");
+  assert.equal(latest.failed, 1, "detained E counts as failed");
+  assert.equal(latest.allPassed, false);
+  // Sem 2 graded: 4*9 (A) + 3*8 (B+) + 2*0 (E) = 60 / 9 = 6.67.
+  near(latest.sgpa, 60 / 9, "provisional SGPA");
+  assert.equal(latest.totalCredits, 18);
+  assert.equal(latest.semestersCount, 2);
+  // Qualified-only + graded courses stay complete (allPassed === true, pendingCount === 0).
+  const qualifiedRes = {
+    cgpa: 9.0,
+    semesters: [{ sem: 1, sgpa: 9.0, courses: [{ code: "24CST-101", title: "C", credits: 4, grade: "A" }, { code: "24GPT-121", title: "GP", credits: 1, grade: "Qualified" }] }],
+  };
+  const qLatest = plain(M.latestSemester(qualifiedRes));
+  assert.equal(qLatest.allPassed, true);
+  assert.equal(qLatest.pendingCount, 0);
+  assert.equal(qLatest.provisional, false);
+
+  // Explicit 0.00-credit graded audit/mandatory course does not mark a completed semester provisional.
+  const zeroCrRes = {
+    cgpa: 9.0,
+    semesters: [{ sem: 1, sgpa: 9.0, courses: [{ code: "24CST-101", title: "C", credits: 4, grade: "A" }, { code: "24AUD-101", title: "Audit", credits: 0, grade: "A" }] }],
+  };
+  const zeroLatest = plain(M.latestSemester(zeroCrRes));
+  assert.equal(zeroLatest.allPassed, true);
+  assert.equal(zeroLatest.pendingCount, 0);
+  assert.equal(zeroLatest.provisional, false);
+
+  // Partial semester where only an F/E posted must reject CUIMS's 0.00 SGPA header placeholder.
+  const partialZeroRes = {
+    cgpa: 0,
+    semesters: [{ sem: 1, sgpa: 0, courses: [{ code: "24CST-101", title: "C", credits: 4, grade: "E" }, { code: "24CST-102", title: "D", credits: 4, grade: "RL" }] }],
+  };
+  const pzLatest = plain(M.latestSemester(partialZeroRes));
+  assert.equal(pzLatest.officialSgpa, null, "partial 0.00 SGPA placeholder rejected");
+  assert.equal(pzLatest.sgpaProvisional, true);
+  assert.equal(pzLatest.officialCgpa, null, "partial 0.00 CGPA placeholder rejected");
+  assert.equal(pzLatest.cgpaProvisional, true);
+  assert.equal(pzLatest.pendingCount, 1);
+  assert.equal(pzLatest.failed, 1);
+});
+
+test("comparePrediction uses official credits; result-view provisional copy, code-keyed reveal, archivedPredictions, earlierSemestersCard, Alpine slip & cleared headline fitting", () => {
+  const result = M.parseResultPage(fixture("result.html"));
+  const latest = M.latestSemester(result);
+
+  // Even when the user typed wrong credits in GPA calc, comparePrediction weights by official credits.
+  const calc = {
+    rows: [
+      { code: "24CSH-103", title: "Data Structures", credits: "1", grade: "A" }, // official 4 cr
+      { code: "24CST-104", title: "Digital Electronics", credits: "10", grade: "B" }, // official 3 cr
+    ],
+  };
+  const diff = plain(M.comparePrediction(calc, latest));
+  near(diff.predictedSgpa, (4 * 9 + 3 * 7) / 7, "official credit weighting on predicted SGPA");
+  near(diff.actualSgpa, (4 * 8 + 3 * 9) / 7, "official credit weighting on actual SGPA");
+
+  // Code-keyed reveal survives course reordering and legacy numeric indices still work.
+  assert.equal(R.courseRevealKey({ code: "24CSH-103", title: "Data Structures" }, 0), "24CSH103");
+  assert.equal(R.isCourseRevealed(["24CSH103"], { code: "24CSH-103", title: "DS" }, 2), true);
+  assert.equal(R.isCourseRevealed([0], { code: "24CSH-103", title: "DS" }, 0), true);
+  assert.deepEqual(plain(R.normalizeReveal({ seenSem: 1, unsealingSem: 2, revealed: ["24CSH103", "24CSH103", 0, "1"] }).revealed), ["24CSH103", 0, 1]);
+
+  // Provisional result-view copy, Pending badge, and earlierSemestersCard excluding newer ungraded Sem 3 shell.
+  const stagedWithShell = {
+    cgpa: 7.78,
+    semesters: [
+      result.semesters[0],
+      {
+        sem: 2,
+        sgpa: 0,
+        courses: [
+          { code: "24CSH-103", title: "Data Structures", credits: 4, grade: "A" },
+          { code: "24CST-104", title: "Digital Electronics", credits: 3, grade: "" },
+        ],
+      },
+      {
+        sem: 3,
+        sgpa: null,
+        courses: [{ code: "24CST-302", title: "Computer Networks", credits: 4, grade: "RL" }],
+      },
+    ],
+  };
+  const stagedLatest = M.latestSemester(stagedWithShell);
+  assert.equal(stagedLatest.sem, 2);
+  const stagedHtml = R.renderResult(stagedWithShell, {
+    reveal: { seenSem: 2, unsealingSem: 0, revealed: [], slipMode: "full", archivedPredictions: { 2: calc } },
+    calc: { rows: [] },
+  });
+  assert.match(stagedHtml, /1 of 2 graded/);
+  assert.match(stagedHtml, /SGPA estimated/);
+  assert.match(stagedHtml, /Pending/);
+  assert.doesNotMatch(stagedHtml, /all cleared/i);
+  // archivedPredictions fallback renders "Your call vs. CUIMS" even when active calc is empty.
+  assert.match(stagedHtml, /Your call vs\. CUIMS/);
+  assert.doesNotMatch(stagedHtml, /data-result-next-sem/, "no Start fresh button when rendered from archive");
+  // earlierSemestersCard shows Sem 1 but excludes newer ungraded Sem 3 shell!
+  assert.match(stagedHtml, /Semester 1/);
+  assert.doesNotMatch(stagedHtml, /Semester 3/);
+
+  const provSlip = plain(R.slipPayload(stagedLatest, "full"));
+  assert.equal(provSlip.kicker, "PROVISIONAL RESULT SLIP");
+
+  // Alpine light slip uses #b8292f for bad grades, and cleared headline shrinks font size to fit SLIP_W - 192.
+  const fills = [];
+  const fonts = [];
+  const texts = [];
+  const fakeDoc = {
+    createElement() {
+      return {
+        width: 0,
+        height: 0,
+        getContext() {
+          let fontSize = 32;
+          return {
+            set fillStyle(v) { fills.push(v); },
+            set strokeStyle(_) {},
+            set lineWidth(_) {},
+            set globalAlpha(_) {},
+            set textAlign(_) {},
+            set textBaseline(_) {},
+            set font(v) {
+              fonts.push(v);
+              const m = String(v).match(/(\d+)px/);
+              if (m) fontSize = Number(m[1]);
+            },
+            fillRect() {},
+            strokeRect() {},
+            save() {},
+            restore() {},
+            measureText(str) { return { width: String(str).length * fontSize * 0.62 }; },
+            fillText(str) { texts.push({ str, fill: fills.at(-1), font: fonts.at(-1) }); },
+          };
+        },
+      };
+    },
+  };
+  const savedDoc = context.document;
+  context.document = fakeDoc;
+  try {
+    const failedLatest = {
+      ...plain(latest),
+      sem: 10,
+      allPassed: false,
+      failed: 1,
+      courses: [{ code: "24CSH-103", title: "Data Structures", credits: 4, grade: "E" }],
+    };
+    R.drawResultSlip(failedLatest, {
+      mode: "full",
+      colours: { signature: "alpine", brand: "#193829", paper: "#f7f1e3", muted: "#54626e", line: "#d5c9b1", accent: "#b8292f", bad: "#c2272d" },
+    });
+    const gradeDraw = texts.find((t) => t.str === "E");
+    assert.equal(gradeDraw?.fill, "#b8292f", "Alpine light slip uses #b8292f for bad grade band");
+
+    texts.length = 0;
+    R.drawResultSlip(failedLatest, { mode: "cleared", colours: { signature: "", brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#cd634f" } });
+    const headDraw = texts.find((t) => t.str.startsWith("SEMESTER 10"));
+    assert.ok(headDraw, "cleared headline drawn");
+    const drawnSize = Number(headDraw.font.match(/(\d+)px/)[1]);
+    assert.ok(drawnSize < 128, `long cleared headline shrunk from 128px to ${drawnSize}px`);
+  } finally {
+    context.document = savedDoc;
+  }
+});
+
+test("lecture-plan treats '---' as null and scoreSubject handles 0-weight plan assessments safely", () => {
+  // Lecture plan with "---" credit -> parsePlan returns null (no bogus 0 credit).
+  const dashCredit = [
+    { page: 0, x: 40, y: 600, size: 8, text: "Credit" },
+    { page: 0, x: 40, y: 585, size: 8, text: "---" },
+  ];
+  assert.equal(L.parsePlan(dashCredit), null);
+
+  // Lecture plan with "---" in Tutorial/Practical -> numeric credit kept, "---" falls back to 0.
+  const dashLtp = [
+    { page: 0, x: 40, y: 600, size: 8, text: "Lecture" },
+    { page: 0, x: 100, y: 600, size: 8, text: "Tutorial" },
+    { page: 0, x: 160, y: 600, size: 8, text: "Practical" },
+    { page: 0, x: 220, y: 600, size: 8, text: "Credit" },
+    { page: 0, x: 40, y: 585, size: 8, text: "3" },
+    { page: 0, x: 100, y: 585, size: 8, text: "---" },
+    { page: 0, x: 160, y: 585, size: 8, text: "---" },
+    { page: 0, x: 220, y: 585, size: 8, text: "3.0" },
+  ];
+  const parsedPlan = plain(L.parsePlan(dashLtp));
+  assert.equal(parsedPlan.credit, 3);
+  assert.deepEqual(parsedPlan.ltp, { lecture: 3, tutorial: 0, practical: 0 });
+
+  // 0-weight assessment in plan: alone -> percent is null and counts is false (no NaN); paired -> scheme stays "plan".
+  const plan = {
+    exams: [
+      { name: "Diagnostic Quiz", max: 10, weighted: 0 },
+      { name: "MST-1", max: 20, weighted: 40 },
+      { name: "External Theory", max: 60, weighted: 60 },
+    ],
+  };
+  const zeroOnly = plain(M.scoreSubject({ code: "24CST-302", title: "CN", items: [item("Diagnostic Quiz", 10, 8)] }, { plan }));
+  assert.equal(zeroOnly.outOf, 0);
+  assert.equal(zeroOnly.percent, null);
+  assert.equal(zeroOnly.counts, false);
+  assert.equal(zeroOnly.scheme, "plan");
+
+  const withWeighted = plain(M.scoreSubject({ code: "24CST-302", title: "CN", items: [item("Diagnostic Quiz", 10, 0), item("MST-1", 20, 18)] }, { plan }));
+  assert.equal(withWeighted.scheme, "plan");
+  assert.equal(withWeighted.outOf, 40);
+  near(withWeighted.percent, 90);
+  assert.equal(withWeighted.counts, true);
 });

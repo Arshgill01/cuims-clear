@@ -105,6 +105,17 @@ test("tidy greys stay neutral for the CUIMS theme engine", () => {
   }
 });
 
+test("cuims-tidy.css enforces left-aligned components, hides .cc-res in print, and keeps cc-pulse GPU-only", () => {
+  const css = read("cuims-tidy.css");
+  assert.match(css, /\[data-cc-own\]\s*\{[^}]*text-align:\s*left\s*;/);
+  assert.match(css, /html\.cc-tidy\s+\.cc-res\s*\{[^}]*text-align:\s*left\s*;/);
+  assert.match(css, /@media print\s*\{[^}]*\.cc-res[^}]*display:\s*none\s*!important/);
+  const pulse = css.match(/@keyframes\s+cc-pulse\s*\{([\s\S]*?\n)\}/);
+  assert.ok(pulse, "@keyframes cc-pulse exists");
+  assert.doesNotMatch(pulse[1], /box-shadow\s*:/i, "cc-pulse must not animate box-shadow");
+  assert.match(pulse[1], /transform\s*:/i, "cc-pulse animates transform");
+});
+
 // The page behaviour itself, in real browsers when they are available:
 // CHROME_BIN=/path/to/chrome FIREFOX_BIN=/path/to/firefox npm test
 const BROWSERS = [
@@ -325,7 +336,8 @@ browserTest(`${label}: the tidy layer orders the week, marks today and now, tota
     await page.waitForFunction(() => !document.querySelector(".cc-tt, .cc-ds"));
     assert.equal(await page.$eval("#grdMain", (grid) => getComputedStyle(grid).display), "table");
 
-    // Result (result.aspx): summary hero, SGPA bars, CGPA target strip, and grade badges.
+    // Result (result.aspx): CGPA-first 3-zone hero, SGPA bars, CGPA target strip, grade badges,
+    // left alignment under text-align:center parent, Session skip, and staged provisional result.
     const resultHtml = readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8");
     const resultPage = await browser.newPage();
     await resultPage.evaluateOnNewDocument(() => {
@@ -339,25 +351,70 @@ browserTest(`${label}: the tidy layer orders the week, marks today and now, tota
       globalThis.__flip = (value) => listeners.forEach((fn) => fn({ cuimsTidy: { newValue: value } }, "local"));
     });
     await resultPage.goto("about:blank");
-    await resultPage.setContent(resultHtml.replace("</head>", `<style>${read("cuims-tidy.css")}</style></head>`));
+    await resultPage.setContent(resultHtml.replace("</head>", `<style>.dvResult { text-align: center; } ${read("cuims-tidy.css")}</style></head>`));
     await resultPage.evaluate(read("attendance-model.js"));
     await resultPage.evaluate(read("marks-model.js"));
     await resultPage.evaluate((source) => new Function("location", source)(new URL("https://students.cuchd.in/result.aspx")), read("cuims-tidy.js"));
 
     const resView = await resultPage.evaluate(() => ({
-      hero: document.querySelector(".cc-res-hero")?.textContent || "",
+      cgpaBig: document.querySelector(".cc-res-cgpa .cc-mk-big b")?.textContent || "",
+      cgpaDelta: document.querySelector(".cc-res-cgpa .cc-res-delta")?.textContent || "",
+      semText: document.querySelector(".cc-res-sem")?.textContent || "",
+      semVal: document.querySelector(".cc-res-sem .cc-res-sem-val")?.textContent || "",
+      mix: document.querySelector(".cc-res-sem .cc-res-mix")?.textContent || "",
+      cgpaAlign: getComputedStyle(document.querySelector(".cc-res-cgpa")).textAlign,
+      semAlign: getComputedStyle(document.querySelector(".cc-res-sem")).textAlign,
+      hasBars: document.querySelector(".cc-res-hero")?.classList.contains("has-bars"),
       bars: [...document.querySelectorAll(".cc-res-bars li")].map((li) => li.textContent),
       targets: [...document.querySelectorAll(".cc-res-targets li")].map((li) => li.textContent),
       bands: [...document.querySelectorAll('table[id$="_Repeater1_0"] td.cc-grade-cell')].map((td) => [td.textContent.trim(), td.dataset.ccGradeBand]),
     }));
-    assert.match(resView.hero, /Semester 2 · latest/);
-    assert.match(resView.hero, /8\.78 SGPA/);
-    assert.match(resView.hero, /CGPA8\.28\+0\.50 from 7\.78/);
+    assert.equal(resView.cgpaBig, "8.28", "CGPA is the primary .cc-mk-big figure");
+    assert.equal(resView.cgpaDelta, "+0.50 from 7.78");
+    assert.match(resView.semText, /Semester 2 · latest/);
+    assert.match(resView.semVal, /8\.78 SGPA/);
+    assert.ok(resView.mix.includes("1 A+"), `grade mix shown: ${resView.mix}`);
+    assert.equal(resView.cgpaAlign, "left", ".cc-res-cgpa stays left-aligned under .dvResult{text-align:center}");
+    assert.equal(resView.semAlign, "left", ".cc-res-sem stays left-aligned under .dvResult{text-align:center}");
+    assert.equal(resView.hasBars, true);
     assert.deepEqual(resView.bars, ["7.78S1", "8.78S2"]);
     assert.equal(resView.targets.length, 4);
     assert.match(resView.targets[0], /Keep 8\.28/);
     assert.deepEqual(resView.bands, [["B+", "ok"], ["A", "good"], ["A+", "good"], ["Qualified", "quiet"]]);
 
+    // Staged/partial result: SGPA : 0.00 + pending RL course shows provisional note.
+    await resultPage.evaluate(() => {
+      document.querySelector("#ContentPlaceHolder1_wucResult1_dlResult_div_sticky_0").innerHTML =
+        '<span> Semester : </span><span id="ContentPlaceHolder1_wucResult1_dlResult_lblSem_0">2</span><span> SGPA : 0.00 </span>';
+      document.querySelector("#ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_2").textContent = "RL";
+    });
+    await resultPage.waitForFunction(() => /1 pending/.test(document.querySelector(".cc-res-sem")?.textContent || ""));
+    const stagedView = await resultPage.evaluate(() => ({
+      cgpaLabel: document.querySelector(".cc-res-cgpa .cc-mk-label")?.textContent || "",
+      semText: document.querySelector(".cc-res-sem")?.textContent || "",
+      est: document.querySelector(".cc-res-sem .cc-res-est")?.textContent || "",
+    }));
+    assert.match(stagedView.cgpaLabel, /Provisional CGPA/i);
+    assert.match(stagedView.semText, /1 pending/);
+    assert.equal(stagedView.est, "est.");
+
+    // Switching Result Type dropdown to Session skips/removes .cc-res.
+    await resultPage.evaluate(() => {
+      const sel = document.querySelector('select[id$="_ddlResultType"]');
+      sel.value = "Session";
+      // Trigger mutation observer as UpdatePanel would after switching Result Type.
+      document.querySelector('table[id$="_dlResult"]').append(document.createComment("session"));
+    });
+    await resultPage.waitForFunction(() => !document.querySelector(".cc-res"));
+    assert.equal(await resultPage.$(".cc-res"), null, "Session dropdown removes .cc-res");
+
+    // Switch back to Final and verify cuimsTidy:false hides .cc-res.
+    await resultPage.evaluate(() => {
+      const sel = document.querySelector('select[id$="_ddlResultType"]');
+      sel.value = "Final";
+      document.querySelector('table[id$="_dlResult"]').append(document.createComment("final"));
+    });
+    await resultPage.waitForSelector(".cc-res");
     await resultPage.evaluate(() => globalThis.__flip(false));
     assert.equal(await resultPage.$eval(".cc-res", (node) => getComputedStyle(node).display), "none");
     await resultPage.close();

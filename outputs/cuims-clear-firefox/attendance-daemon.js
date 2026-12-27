@@ -145,7 +145,7 @@
   const PAGE_KEYS = { tabPageAt: 0, tabMenuOkAt: 0, pagesPausedUntil: 0, pagesPausedAt: 0, tabLimitedAt: 0 };
 
   // Everything read for one student. A different saved UID starts over.
-  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "resultReveal", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline", "attendanceMeta", "attendanceStatus"];
+  const STUDENT_KEYS = ["attendanceSnapshot", "attendanceTimetable", "attendanceLeaves", "attendanceCourses", "attendanceHistory", "attendanceDateSheet", "attendanceExamMarks", "attendanceResult", "resultReveal", "attendanceCourseInfo", "gpaCalc", "lmsDeadlines", "seenBaseline", "attendanceMeta", "attendanceStatus", "attendancePlan", "marksWantedAt", "resultWantedAt", "attendanceLastBad", "timeCapsule", "forecastEnd", "dlLastCategory", "loginGuard"];
 
   // A refusal the background met (pagesPausedUntil) or a CUIMS tab met
   // (tabLimitedAt: error.html or an empty menu) holds pages, unless a CUIMS
@@ -634,6 +634,7 @@
         throw error;
       }
       await saveHistory();
+      if (JSON.stringify(leaves.pending || {}) === JSON.stringify(counts)) return leaves;
       const next = { ...leaves, pending: counts };
       await storage.set({ attendanceLeaves: next });
       return next;
@@ -649,11 +650,25 @@
       return leaves?.checkedAt ? { v: client.LEAVES_VERSION, checkedAt: leaves.checkedAt, pending: leaves.pending || {} } : null;
     }
 
+    function leaveKey(app) {
+      if (app?.id) return `${app.kind || ""}|${app.id}`;
+      return `${app?.kind || ""}|${(app?.days || []).join(",")}|${(app?.timings || []).join(",")}|${app?.dlType || ""}`;
+    }
+
     // Folds one leave page's applications in. Pending counts are redone by
     // the next read (countPending).
     async function mergeLeaves(cached, which, applications) {
-      const apps = { dl: cached?.apps?.dl || [], ml: cached?.apps?.ml || [], [which]: applications };
-      const leaves = { ...(cached || {}), v: client.LEAVES_VERSION, apps, pending: cached?.pending || {}, [`${which}At`]: now(), checkedAt: now(), triedAt: now() };
+      const stamp = now();
+      const prev = new Map((cached?.apps?.[which] || []).map((app) => [leaveKey(app), app]));
+      const stamped = (applications || []).map((app) => {
+        const old = prev.get(leaveKey(app));
+        const approved = app?.state === "approved" || app?.status === "approved";
+        if (!approved) return app;
+        const decidedAt = Number(old?.decidedAt || 0) || (old && (old.state === "approved" || old.status === "approved") ? Number(cached?.[`${which}At`] || 0) || stamp : stamp);
+        return { ...app, decidedAt };
+      });
+      const apps = { dl: cached?.apps?.dl || [], ml: cached?.apps?.ml || [], [which]: stamped };
+      const leaves = { ...(cached || {}), v: client.LEAVES_VERSION, apps, pending: cached?.pending || {}, [`${which}At`]: stamp, checkedAt: stamp, triedAt: stamp };
       await storage.set({ attendanceLeaves: leaves });
       return leaves;
     }
@@ -859,6 +874,12 @@
     }
 
     async function saveResult(state, read, tried) {
+      if (!read.semesters.length && read.cgpa == null && state.attendanceResult?.semesters?.length) {
+        const kept = { ...state.attendanceResult, ...(tried ? { triedAt: now() } : {}) };
+        state.attendanceResult = kept;
+        if (tried) await storage.set({ attendanceResult: kept });
+        return kept;
+      }
       const next = { cgpa: read.cgpa, semesters: read.semesters, savedAt: now(), triedAt: tried ? now() : Number(state.attendanceResult?.triedAt || 0) };
       state.attendanceResult = next;
       await storage.set({ attendanceResult: next });
@@ -1216,8 +1237,9 @@
       await storage.set({
         attendanceRunUntil: started + RUN_LOCK_MS,
         attendanceLastAttemptAt: started,
+        attendanceStatus: { working: true, phase: "Reading attendance…", at: now() },
       });
-      await onStep("Reading attendance…");
+      let finished = false;
       try {
         // The report ids from the attendance page stay valid, so a normal
         // read is GetReport and the marks calls, none of them a session
@@ -1231,6 +1253,7 @@
             meta = await openReportIds(state, request, onStep, budget);
           } catch (error) {
             if (error.code === "portal-busy") throw error;
+            if (error.code === "page-limit" && !pagesPaused(state)) await pausePages(state);
             // The page or a sign-in is not to be had now: the saved ids still
             // answer, and the check waits for the next read.
           }
@@ -1249,16 +1272,15 @@
           subjects = await client.readSummary(request, meta);
         }
         const fresh = meta !== state.attendanceMeta;
-        await storage.set({ attendanceMeta: { reportId: meta.reportId, sessionId: meta.sessionId, at: fresh ? now() : Number(meta.at || now()) } });
+        const nextMeta = { reportId: meta.reportId, sessionId: meta.sessionId, at: fresh ? now() : Number(meta.at || now()) };
         const courses = Object.fromEntries(subjects.filter((subject) => subject.encryptCode).map((subject) => [client.normCode(subject.code), subject.encryptCode]));
-        await storage.set({ attendanceCourses: courses });
         state.attendanceCourses = courses;
 
         // The totals are in: show them now, before any optional work, so a
         // slow or refused page never hides fresh attendance.
         carryMarks(subjects, state.attendanceSnapshot, campus);
         const early = buildSnapshot(subjects, campus, timetableOf(state).slots, currentLeaves(state), state.attendanceSnapshot?.timetableDueAt, savedExams(state));
-        await storage.set({ attendanceSnapshot: early });
+        await storage.set({ attendanceMeta: nextMeta, attendanceCourses: courses, attendanceSnapshot: early });
 
         const optional = await readOptionalPages(state, request, meta, budget, onStep, campus);
         const slots = optional.slots || timetableOf(state).slots;
@@ -1266,9 +1288,16 @@
         let leaves = optional.leaves || currentLeaves(state);
         leaves = await countPending(request, meta, subjects, history, leaves);
         const snapshot = buildSnapshot(subjects, campus, slots, leaves, slots.length ? 0 : await firstTimetableDue(budget), optional.exams || savedExams(state));
-        await storage.set({ attendanceSnapshot: snapshot, attendanceFailStreak: 0, attendanceBackoffUntil: 0 });
+        await storage.set({
+          attendanceSnapshot: snapshot,
+          attendanceFailStreak: 0,
+          attendanceBackoffUntil: 0,
+          attendanceStatus: { working: false, phase: "", error: "", code: "", at: now() },
+          ...budget.saved(),
+          attendanceRunUntil: 0,
+        });
+        finished = true;
         await globalThis.CuimsLedger?.bump(storage, { reads: 1 }, now());
-        await setStatus({ working: false, phase: "", error: "", code: "" });
         return { snapshot, nextRefreshAt: started + MANUAL_GAP_MS };
       } catch (error) {
         const code = error.code || "network";
@@ -1293,7 +1322,7 @@
         await setStatus({ working: false, phase: "", error: message, code });
         return { snapshot: latest, error: message, code, nextRefreshAt: (await storage.get({ attendanceBackoffUntil: 0 })).attendanceBackoffUntil || started + MANUAL_GAP_MS };
       } finally {
-        await storage.set({ ...budget.saved(), attendanceRunUntil: 0 });
+        if (!finished) await storage.set({ ...budget.saved(), attendanceRunUntil: 0 });
         await flushJournal();
       }
     }

@@ -154,8 +154,10 @@
     let held = { up: false, down: false };
     let shakeFrames = 0;
     let newBest = false;
+    let destroyed = false;
 
     storage?.get({ [BEST_KEY]: 0 }, (stored) => {
+      if (destroyed) return;
       best = Number(stored?.[BEST_KEY]) || 0;
       if (state !== "run") draw();
     });
@@ -523,6 +525,8 @@
     }
 
     function pause() {
+      held.up = false;
+      held.down = false;
       if (state !== "run") return;
       state = "paused";
       if (raf) cancelAnimationFrame(raf);
@@ -559,6 +563,14 @@
       const action = KEYS[event.key];
       if (action) release(action);
     });
+    let activeUp = null;
+    function clearPointer() {
+      if (!activeUp) return;
+      globalThis.removeEventListener("pointerup", activeUp);
+      globalThis.removeEventListener("pointercancel", activeUp);
+      activeUp = null;
+    }
+
     canvas.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       canvas.focus({ preventScroll: true });
@@ -566,14 +578,28 @@
       const bounds = canvas.getBoundingClientRect();
       const action = state === "run" && event.clientY - bounds.top > bounds.height * 0.72 ? "down" : "up";
       press(action);
-      const up = () => {
+      clearPointer();
+      activeUp = () => {
+        clearPointer();
         release(action);
-        globalThis.removeEventListener("pointerup", up);
       };
-      globalThis.addEventListener("pointerup", up);
+      globalThis.addEventListener("pointerup", activeUp, { once: true });
+      globalThis.addEventListener("pointercancel", activeUp, { once: true });
     });
     canvas.addEventListener("blur", () => pause());
-    document.addEventListener("visibilitychange", () => document.hidden && pause());
+    const onVisibility = () => document.hidden && pause();
+    document.addEventListener("visibilitychange", onVisibility);
+
+    function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      clearPointer();
+      held.up = false;
+      held.down = false;
+      document.removeEventListener("visibilitychange", onVisibility);
+    }
 
     fit();
     draw();
@@ -584,6 +610,7 @@
         if (state !== "run") start();
       },
       pause,
+      destroy,
       repaint() {
         c = colours(canvas);
         fit();

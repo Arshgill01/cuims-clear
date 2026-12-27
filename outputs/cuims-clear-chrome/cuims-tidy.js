@@ -24,6 +24,7 @@
 
 (() => {
   if (window.top !== window) return;
+  if (/^(?:\/|\/login\.aspx|\/default\.aspx|\/generatecaptcha\.aspx|\/landingpage\.aspx|\/error\.html)$/i.test(location.pathname)) return;
   const api = globalThis.CuimsAttendance;
   if (!api || !globalThis.CuimsMarks) return;
   const KEY = "cuimsTidy";
@@ -32,6 +33,11 @@
   const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   // Ten hues that stay distinct as a thin stripe on white.
   const HUES = ["#4f5bd5", "#0e8a7e", "#c0790b", "#c2416b", "#3f8f3a", "#8a4fd0", "#1f7bbf", "#cf5f1f", "#5b6b8c", "#a8457f"];
+  const FMT_WEEKDAY_LONG = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "long" });
+  const FMT_WEEKDAY_SHORT = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "short" });
+  const FMT_DAY_NUM = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric" });
+  const FMT_DAY_MONTH = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short" });
+  const FMT_MONTH_SHORT = new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", month: "short" });
 
   let enabled = true;
   let subjectMin = api.GOALS.standard.subject;
@@ -186,7 +192,7 @@
   function dayName(info) {
     if (info.offset === 0) return "Today";
     if (info.offset === 1) return "Tomorrow";
-    return new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", weekday: "long" }).format(new Date(`${info.key}T00:00:00Z`));
+    return FMT_WEEKDAY_LONG.format(new Date(`${info.key}T00:00:00Z`));
   }
 
   // CUIMS lists some credits as a weekly class nobody attends (the summer
@@ -355,7 +361,7 @@
     const monday = week.get("mon")?.key;
     const sunday = week.get("sun")?.key;
     if (monday && sunday) {
-      const fmt = (key, month) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", ...(month ? { month: "short" } : {}) }).format(new Date(`${key}T00:00:00Z`));
+      const fmt = (key, month) => (month ? FMT_DAY_MONTH : FMT_DAY_NUM).format(new Date(`${key}T00:00:00Z`));
       title.append(el("span", "", `${fmt(monday, monday.slice(5, 7) !== sunday.slice(5, 7))} – ${fmt(sunday, true)}`));
     }
     const action = el("button", "cc-hero-action", "Add to calendar");
@@ -479,10 +485,13 @@
     scroller.scrollLeft = Math.max(0, scroller.scrollLeft + gap);
   }
 
-  // Keep "Now" honest while the page stays open: rebuild at each minute.
+  // Keep "Now" honest while the page stays open: rebuild at each minute,
+  // skipping work while the tab is hidden.
   function scheduleClock() {
     clearTimeout(clockTimer);
+    if (!enabled || document.hidden) return;
     clockTimer = setTimeout(() => {
+      if (!enabled || document.hidden) return;
       const view = document.querySelector(".cc-tt");
       if (view) {
         delete view.dataset.source;
@@ -490,6 +499,19 @@
       }
     }, 60000 - (Date.now() % 60000) + 50);
   }
+
+  document.addEventListener("visibilitychange", () => {
+    if (!enabled) return;
+    if (document.hidden) {
+      clearTimeout(clockTimer);
+      return;
+    }
+    const view = document.querySelector(".cc-tt");
+    if (view) {
+      delete view.dataset.source;
+      tidyTimetable();
+    }
+  });
 
   // The calendar buttons on the timetable and the datesheet.
   document.addEventListener("click", (event) => {
@@ -613,8 +635,7 @@
 
   const dateParts = (key) => {
     const date = new Date(`${key}T00:00:00Z`);
-    const part = (options) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", ...options }).format(date);
-    return { weekday: part({ weekday: "short" }), day: part({ day: "numeric" }), month: part({ month: "short" }) };
+    return { weekday: FMT_WEEKDAY_SHORT.format(date), day: FMT_DAY_NUM.format(date), month: FMT_MONTH_SHORT.format(date) };
   };
 
   // Every exam the datesheet lists, once (CUIMS repeats some rows).
@@ -1061,29 +1082,91 @@
 
   // ---- Result (result.aspx) ----
 
+  const GRADE_ORDER = ["O", "A+", "A", "B+", "B", "C+", "C", "D", "P", "F", "E", "I"];
+
   function fmtGpa(value) {
     return value == null || !Number.isFinite(value) ? "—" : (Math.round(value * 100) / 100).toFixed(2);
+  }
+
+  function gradeMixText(courses) {
+    const counts = new Map();
+    let pending = 0;
+    for (const course of courses || []) {
+      const kind = marks.gradeKind?.(course?.grade);
+      if (kind === "pending") {
+        pending += 1;
+        continue;
+      }
+      const raw = clean(course?.grade);
+      if (!raw) continue;
+      const key = kind === "graded" ? raw.toUpperCase() : raw;
+      counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const order = (g) => {
+      const idx = GRADE_ORDER.indexOf(g.toUpperCase());
+      return idx >= 0 ? idx : GRADE_ORDER.length;
+    };
+    const parts = [...counts.entries()]
+      .sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
+      .map(([g, n]) => `${n} ${g}`);
+    if (pending > 0) parts.push(`${pending} Pending`);
+    return parts.join(" · ");
   }
 
   function resultSummary(parsed, latest) {
     const wrap = el("section", "cc-res");
     wrap.dataset.ccOwn = "";
-    wrap.setAttribute("aria-label", `Result summary, semester ${latest.sem}`);
+    const semLabel = latest.sem != null ? `Semester ${latest.sem}` : "Latest semester";
+    wrap.setAttribute("aria-label", `Result summary, ${semLabel.toLowerCase()}`);
 
-    const hero = el("div", "cc-res-hero");
-    const total = el("div", "cc-res-total");
-    total.append(el("p", "cc-mk-label", `Semester ${latest.sem} · latest`));
+    const hasBars = latest.semesters.length > 1;
+    const hero = el("div", `cc-res-hero${hasBars ? " has-bars" : ""}`);
+
+    // Zone 1 (Left — Primary CGPA).
+    const cgpaZone = el("div", "cc-res-cgpa");
+    cgpaZone.append(el("p", "cc-mk-label", latest.cgpaProvisional ? "Provisional CGPA" : "CGPA"));
     const big = el("p", "cc-mk-big");
-    big.append(el("b", "", fmtGpa(latest.sgpa)), el("span", "", " SGPA"));
-    const status = latest.allPassed ? "all cleared" : `${latest.failed} to reappear`;
-    total.append(big, el("p", "cc-mk-sub", `${round2(latest.credits)} credits · ${status}`));
-    const cgpaRow = el("p", "cc-mk-alt");
-    const delta = latest.cgpaDelta == null ? `${round2(latest.totalCredits)} credits total` : `${latest.cgpaDelta >= 0 ? "+" : "−"}${Math.abs(Math.round(latest.cgpaDelta * 100) / 100).toFixed(2)} from ${fmtGpa(latest.cgpaBefore)}`;
-    cgpaRow.append(el("span", "", "CGPA"), el("b", "", fmtGpa(latest.cgpa)), el("span", "", delta));
-    total.append(cgpaRow);
-    hero.append(total);
+    big.append(el("b", "", fmtGpa(latest.cgpa)));
+    if (latest.cgpaDelta != null) {
+      const deltaSign = latest.cgpaDelta >= 0 ? "+" : "−";
+      const deltaAbs = Math.abs(Math.round(latest.cgpaDelta * 100) / 100).toFixed(2);
+      const tone = latest.cgpaDelta > 0.004 ? " is-up" : latest.cgpaDelta < -0.004 ? " is-down" : "";
+      big.append(el("span", `cc-res-delta${tone}`, `${deltaSign}${deltaAbs} from ${fmtGpa(latest.cgpaBefore)}`));
+    }
+    const cgpaMeta = [];
+    if (latest.totalCredits > 0) cgpaMeta.push(`${round2(latest.totalCredits)} credits`);
+    const semCount = latest.semestersCount || latest.semesters.length;
+    if (semCount > 0) cgpaMeta.push(`${semCount} ${semCount === 1 ? "semester" : "semesters"}`);
+    if (latest.failed > 0) cgpaMeta.push(`${latest.failed} to reappear`);
+    if (latest.partial) cgpaMeta.push(`${latest.pendingCount} pending`);
+    else if (latest.allPassed) cgpaMeta.push("all cleared");
+    cgpaZone.append(big, el("p", "cc-mk-sub", cgpaMeta.join(" · ")));
+    hero.append(cgpaZone);
 
-    if (latest.semesters.length > 1) {
+    // Zone 2 (Middle — Latest Semester Spotlight).
+    const semZone = el("div", "cc-res-sem");
+    const posted = latest.courses.length - (latest.pendingCount || 0);
+    const semEyebrow = latest.partial
+      ? `${semLabel} · ${posted} of ${latest.courses.length} graded`
+      : latest.sgpaProvisional
+        ? `${semLabel} · provisional`
+        : `${semLabel} · latest`;
+    semZone.append(el("p", "cc-mk-label", semEyebrow));
+    const semVal = el("p", "cc-res-sem-val");
+    semVal.append(el("b", "", fmtGpa(latest.sgpa)), el("span", "", " SGPA"));
+    if (latest.sgpaProvisional) semVal.append(el("em", "cc-res-est", "est."));
+    const semMeta = [];
+    if (latest.credits > 0) semMeta.push(`${round2(latest.credits)} credits`);
+    if (latest.failed > 0) semMeta.push(`${latest.failed} to reappear`);
+    if (latest.partial) semMeta.push(`${latest.pendingCount} pending`);
+    else if (latest.allPassed) semMeta.push("all cleared");
+    semZone.append(semVal, el("p", "cc-mk-sub", semMeta.join(" · ")));
+    const mix = gradeMixText(latest.courses);
+    if (mix) semZone.append(el("p", "cc-res-mix", mix));
+    hero.append(semZone);
+
+    // Zone 3 (Right — SGPA by semester bars).
+    if (hasBars) {
       const side = el("div", "cc-res-side");
       side.append(el("p", "cc-mk-label", "SGPA by semester"));
       const bars = el("ol", "cc-res-bars");
@@ -1092,7 +1175,7 @@
         const li = el("li", sem.sem === latest.sem ? "is-latest" : "");
         const bar = el("span", "cc-res-bar");
         bar.style.height = `${Math.max(10, Math.min(100, (sem.sgpa ?? 0) * 10)).toFixed(0)}%`;
-        li.append(bar, el("b", "", fmtGpa(sem.sgpa)), el("span", "", `S${sem.sem}`));
+        li.append(bar, el("b", "", fmtGpa(sem.sgpa)), el("span", "", `S${sem.sem ?? "?"}`));
         bars.append(li);
       }
       side.append(bars);
@@ -1120,8 +1203,33 @@
     return wrap;
   }
 
+  function styleGradeCell(cell) {
+    const band = marks.gradeBand?.(cell.textContent) || "quiet";
+    cell.classList.add("cc-grade-cell");
+    if (cell.dataset.ccGradeBand !== band) cell.dataset.ccGradeBand = band;
+    let span = cell.querySelector(":scope > span");
+    if (!span && !cell.firstElementChild) {
+      const label = clean(cell.textContent);
+      if (label) {
+        span = el("span", "cc-grade-pill", label);
+        cell.replaceChildren(span);
+      }
+    }
+    if (span && span.dataset.ccOwn === undefined) {
+      span.dataset.ccOwn = "";
+      for (const prop of ["color", "background-color", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color"]) {
+        if (span.style.getPropertyPriority(prop) === "important") span.style.removeProperty(prop);
+      }
+    }
+  }
+
   function tidyResult() {
     if (!/result\.aspx/i.test(location.pathname)) {
+      document.querySelector(".cc-res")?.remove();
+      return;
+    }
+    const sel = document.querySelector('select[id$="_ddlResultType"]');
+    if (sel && sel.value && !/^final$/i.test(sel.value.trim())) {
       document.querySelector(".cc-res")?.remove();
       return;
     }
@@ -1131,10 +1239,14 @@
       return;
     }
     const cgpaEl = document.querySelector('span[id$="_lblCGPA"]');
+    const textKey = `${cgpaEl ? cgpaEl.textContent : ""}\n${grid.textContent}`;
+    const shown = grid.previousElementSibling?.classList.contains("cc-res") ? grid.previousElementSibling : document.querySelector(".cc-res");
+    if (shown && shown.dataset.textKey === textKey && shown.nextElementSibling === grid) return;
+
     const parsed = marks.parseResultPage?.((cgpaEl ? cgpaEl.outerHTML : "") + grid.outerHTML);
     const latest = marks.latestSemester?.(parsed);
     if (!latest) {
-      document.querySelector(".cc-res")?.remove();
+      shown?.remove();
       return;
     }
     // Style grade cells inside CUIMS's result tables without rewriting text.
@@ -1142,17 +1254,17 @@
       for (const row of table.querySelectorAll("tbody tr")) {
         const cells = row.querySelectorAll("td");
         if (cells.length < 4) continue;
-        const cell = cells[3];
-        const band = marks.gradeBand?.(cell.textContent) || "quiet";
-        cell.classList.add("cc-grade-cell");
-        if (cell.dataset.ccGradeBand !== band) cell.dataset.ccGradeBand = band;
+        styleGradeCell(cells[3]);
       }
     }
     const signature = JSON.stringify([parsed.cgpa, parsed.semesters]);
-    const shown = grid.previousElementSibling?.classList.contains("cc-res") ? grid.previousElementSibling : document.querySelector(".cc-res");
-    if (shown?.dataset.signature === signature && shown.nextElementSibling === grid) return;
+    if (shown?.dataset.signature === signature && shown.nextElementSibling === grid) {
+      shown.dataset.textKey = textKey;
+      return;
+    }
     const fresh = resultSummary(parsed, latest);
     fresh.dataset.signature = signature;
+    fresh.dataset.textKey = textKey;
     if (shown) shown.remove();
     grid.before(fresh);
   }
@@ -1169,13 +1281,25 @@
       tidyNav();
       navDone = true;
     }
-    tidyHome();
-    tidyTimetable();
-    tidyAttendance();
-    tidyDetail();
-    tidyMarks();
-    tidyDatesheet();
-    tidyResult();
+    const page = root.dataset.ccPage;
+    if (page === "studenthome") tidyHome();
+    else if (page === "result") tidyResult();
+    else if (page === "frmstudentmarksview") tidyMarks();
+    else if (page === "frmstudentdatesheet") tidyDatesheet();
+    else if (page === "frmstudentcoursewiseattendancesummary") {
+      tidyAttendance();
+      tidyDetail();
+    } else if (page === "frmmytimetable") {
+      tidyTimetable();
+      if (document.getElementById("SortTable")) tidyAttendance();
+      if (document.getElementById("fullreport")) tidyDetail();
+      if (document.getElementById("accordion")) tidyMarks();
+      if (document.getElementById("ContentPlaceHolder1_wucStudentDateSheet_gvStudentDateSheet") || document.querySelector(".cc-ds")) tidyDatesheet();
+    } else {
+      if (document.getElementById("SortTable")) tidyAttendance();
+      if (document.getElementById("fullreport")) tidyDetail();
+      if (document.getElementById("accordion")) tidyMarks();
+    }
   }
 
   // UpdatePanels and CUIMS's own scripts (the attendance table, the marks

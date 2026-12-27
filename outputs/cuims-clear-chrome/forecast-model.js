@@ -68,19 +68,43 @@
 
   // ---- the draw ----
 
+  const LOG_FACT = [0];
+
+  function ensureLogFact(n) {
+    for (let k = LOG_FACT.length; k <= n; k += 1) LOG_FACT[k] = LOG_FACT[k - 1] + Math.log(k);
+  }
+
+  function logRising(x, n) {
+    const out = new Float64Array(n + 1);
+    for (let j = 0; j < n; j += 1) out[j + 1] = out[j] + Math.log(x + j);
+    return out;
+  }
+
+  function pmfFromLogs(n, lgA, lgB) {
+    if (!(n > 0)) return [1];
+    ensureLogFact(n);
+    const logs = new Float64Array(n + 1);
+    let top = -Infinity;
+    for (let k = 0; k <= n; k += 1) {
+      const value = lgA[k] + lgB[n - k] - LOG_FACT[k] - LOG_FACT[n - k];
+      logs[k] = value;
+      if (value > top) top = value;
+    }
+    const pmf = new Array(n + 1);
+    let total = 0;
+    for (let k = 0; k <= n; k += 1) {
+      const value = Math.exp(logs[k] - top);
+      pmf[k] = value;
+      total += value;
+    }
+    for (let k = 0; k <= n; k += 1) pmf[k] /= total;
+    return pmf;
+  }
+
   // P(k of n classes attended) when the attendance rate is Beta(a, b).
   function betaBinomial(n, a, b) {
     if (!(n > 0)) return [1];
-    const logs = new Array(n + 1);
-    let acc = 0;
-    for (let i = 0; i < n; i += 1) acc += Math.log(b + i) - Math.log(a + b + i);
-    logs[0] = acc;
-    for (let k = 0; k < n; k += 1) logs[k + 1] = logs[k] + Math.log((n - k) / (k + 1)) + Math.log((a + k) / (b + n - k - 1));
-    let top = -Infinity;
-    for (const value of logs) if (value > top) top = value;
-    const pmf = logs.map((value) => Math.exp(value - top));
-    const total = pmf.reduce((sum, value) => sum + value, 0);
-    return pmf.map((value) => value / total);
+    return pmfFromLogs(n, logRising(a, n), logRising(b, n));
   }
 
   function quantile(pmf, q) {
@@ -249,6 +273,11 @@
     const start = held > 0 ? (attended / held) * 100 : null;
     const points = start == null ? [] : [{ x: nowX, mid: start, low: start, high: start, best: start }];
     const pace = a / (a + b);
+    let maxFree = 0;
+    for (const item of classes) if (!item.planned) maxFree += 1;
+    const lgA = maxFree > 0 ? logRising(a, maxFree) : null;
+    const lgB = maxFree > 0 ? logRising(b, maxFree) : null;
+    if (maxFree > 0) ensureLogFact(maxFree);
     let upcoming = 0;
     let planned = 0;
     for (let index = 0; index < classes.length; index += 1) {
@@ -258,7 +287,7 @@
       if (classes[index + 1]?.day === item.day) continue;
       const free = upcoming - planned;
       const total = held + upcoming;
-      const pmf = betaBinomial(free, a, b);
+      const pmf = free > 0 ? pmfFromLogs(free, lgA, lgB) : [1];
       points.push({
         x: item.day + 1,
         mid: ((attended + free * pace) / total) * 100,
@@ -439,18 +468,108 @@
     // staying at the goal, and still reachable by the last day.
     let maxSkips = 0;
     let maxMakeUp = 0;
-    const limit = Math.min(todays.length, 12);
-    for (let mask = 1; mask < 1 << limit; mask += 1) {
-      const set = new Set(others);
-      let size = 0;
-      todays.slice(0, limit).forEach((item, index) => {
-        if (mask & (1 << index)) {
-          set.add(item.key);
-          size += 1;
+    const uniqueKeys = new Set(todays.map((item) => item.key)).size === todays.length;
+    if (uniqueKeys) {
+      const subjectByRow = new Map(subjects.map((subject) => [subject.row, subject]));
+      const counts = new Map();
+      for (const item of todays) {
+        const subject = subjectByRow.get(item.row);
+        if (subject) counts.set(subject, (counts.get(subject) || 0) + 1);
+      }
+
+      if (safe(others)) {
+        const laterSkipDays = [...new Set([...others].map((key) => dayOf.get(key)?.day).filter((day) => day != null && day > chosen))];
+        const figChosen = figuresAt(chosen, others);
+        const laterFigs = laterSkipDays.map((day) => ({ day, figures: figuresAt(day, others) }));
+        let sumCap = 0;
+        for (const [subject, count] of counts) {
+          const entryChosen = figChosen.bySubject.get(subject);
+          const laterEntries = [];
+          for (const { day, figures } of laterFigs) {
+            if (subject.classes.some((item) => item.day === day && others.has(item.key))) {
+              laterEntries.push(figures.bySubject.get(subject));
+            }
+          }
+          let cap = 0;
+          for (let k = count; k >= 1; k -= 1) {
+            if ((entryChosen.attended - k) / entryChosen.held + 1e-12 < goal.subject) continue;
+            let ok = true;
+            for (const entryD of laterEntries) {
+              if ((entryD.attended - k) / entryD.held + 1e-12 < goal.subject) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) {
+              cap = k;
+              break;
+            }
+          }
+          sumCap += cap;
         }
-      });
-      if (size > maxMakeUp && reachable(set)) maxMakeUp = size;
-      if (size > maxSkips && safe(set)) maxSkips = size;
+        let capOverall = todays.length;
+        if (goal.overall) {
+          capOverall = 0;
+          for (let K = todays.length; K >= 1; K -= 1) {
+            if ((figChosen.attended - K) / figChosen.held + 1e-12 < goal.overall) continue;
+            let ok = true;
+            for (const { figures } of laterFigs) {
+              if ((figures.attended - K) / figures.held + 1e-12 < goal.overall) {
+                ok = false;
+                break;
+              }
+            }
+            if (ok) {
+              capOverall = K;
+              break;
+            }
+          }
+        }
+        maxSkips = capOverall === 0 ? 0 : Math.min(capOverall, sumCap);
+      }
+
+      if (reachable(others)) {
+        let sumCap = 0;
+        for (const [subject, count] of counts) {
+          const otherSkipped = subject.classes.filter((item) => others.has(item.key)).length;
+          const left = subject.classes.length;
+          const threshold = goal.subject * (subject.held + left);
+          let cap = 0;
+          for (let k = count; k >= 1; k -= 1) {
+            if (subject.attended + left - (otherSkipped + k) + 1e-9 >= threshold) {
+              cap = k;
+              break;
+            }
+          }
+          sumCap += cap;
+        }
+        let capOverall = todays.length;
+        if (goal.overall && !overallLost) {
+          capOverall = 0;
+          const threshold = goal.overall * overallTotals.held;
+          for (let K = todays.length; K >= 1; K -= 1) {
+            if (overallTotals.attended + overallTotals.left - (others.size + K) + 1e-9 >= threshold) {
+              capOverall = K;
+              break;
+            }
+          }
+        }
+        maxMakeUp = capOverall === 0 ? 0 : Math.min(capOverall, sumCap);
+      }
+    } else {
+      const limit = Math.min(todays.length, 12);
+      for (let mask = 1; mask < 1 << limit; mask += 1) {
+        const set = new Set(others);
+        let size = 0;
+        todays.slice(0, limit).forEach((item, index) => {
+          if (mask & (1 << index)) {
+            set.add(item.key);
+            size += 1;
+          }
+        });
+        if (size > maxMakeUp && reachable(set)) maxMakeUp = size;
+        if (size > maxSkips && safe(set)) maxSkips = size;
+      }
     }
     const wholeDay = new Set([...others, ...todays.map((item) => item.key)]);
 
@@ -512,21 +631,19 @@
     const firstDay = allMarks.length ? dayNumber(allMarks[0][0]) : null;
     const totalAttended = rows.reduce((sum, row) => sum + row.attended, 0);
     const totalDelivered = rows.reduce((sum, row) => sum + row.delivered, 0);
-    let end = semesterEnd(options.end, todayN, context);
-    let startAfter = todayN;
+    const defaultEnd = semesterEnd("", todayN, context);
+    const listedLast = api.lastTeachingDay ? api.lastTeachingDay(todayN, context) : null;
     // When CUIMS flips to a fresh 0/0 semester during the break before classes
-    // begin, budget across the upcoming semester rather than the ended one.
-    if (!options.end && totalDelivered === 0 && end.day < todayN && api.lastTeachingDay) {
-      for (const ahead of [7, 14, 30, 60]) {
-        const nextEnd = api.lastTeachingDay(todayN + ahead, context);
-        if (nextEnd != null && nextEnd >= todayN) {
-          end = { day: nextEnd, estimated: true, fromCalendar: true };
-          const nextStart = api.semesterStart?.(todayN + ahead, context);
-          if (nextStart != null && nextStart > todayN) startAfter = nextStart - 1;
-          break;
-        }
-      }
-    }
+    // begin, budget across the upcoming semester rather than the ended one,
+    // and never count winter-break days even if the student picked an end date.
+    const upcoming =
+      totalDelivered === 0 && (listedLast == null || listedLast < todayN)
+        ? api.upcomingWindow?.(todayN, context) || null
+        : null;
+    const estimateEnd = upcoming ? { day: upcoming.lastDay, estimated: true, fromCalendar: true } : defaultEnd;
+    const explicitEnd = dayNumber(options.end);
+    const end = explicitEnd != null ? { day: explicitEnd, estimated: false } : estimateEnd;
+    const startAfter = upcoming ? Math.max(todayN, upcoming.starts - 1) : todayN;
 
     const classes = upcomingClasses(rows, snapshot?.slots, todayN, end.day, context, startAfter);
     const window = new Set();
@@ -620,8 +737,8 @@
         key: dayKeyOf(end.day),
         label: dayLabel(end.day),
         estimated: end.estimated,
-        fromCalendar: Boolean(end.fromCalendar || semesterEnd("", todayN, context).fromCalendar),
-        estimate: dayKeyOf(end.estimated ? end.day : semesterEnd("", todayN, context).day),
+        fromCalendar: Boolean(end.fromCalendar || estimateEnd.fromCalendar),
+        estimate: dayKeyOf(end.estimated ? end.day : estimateEnd.day),
         days: end.day - todayN,
         weeks: Math.max(0, Math.round(((end.day - todayN) / 7) * 10) / 10),
       },

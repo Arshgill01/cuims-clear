@@ -1,18 +1,51 @@
 /* ---- Nutcracker Suite on the LMS clear view ----
    lms-boot.js sets data-cc-signature="nutcracker" while the theme is on.
-   Hussar regimental braid under the toolbar, playbill serif headings, and
-   brass-bordered course rows. */
+   Hussar regimental braid and turning brass escapement gear on the toolbar,
+   playbill serif headings, and brass-bordered course rows. */
 
 html[data-cc-signature="nutcracker"] {
   --n-serif: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 6px, #f3cb68 6px 9px, #152a36 9px 14px, #f3cb68 14px 17px);
+  --n-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='-32 -32 64 64'%3E%3Cg stroke='%23f3cb68' fill='none'%3E%3Ccircle r='28' stroke-width='2.1' stroke-dasharray='4 3.3'/%3E%3Ccircle r='22' stroke-width='1.1'/%3E%3Ccircle r='8' stroke-width='1'/%3E%3Cline x1='0' y1='-22' x2='0' y2='22' stroke-width='.9'/%3E%3Cline x1='-22' y1='0' x2='22' y2='0' stroke-width='.9'/%3E%3Cline x1='-15.5' y1='-15.5' x2='15.5' y2='15.5' stroke-width='.8'/%3E%3Cline x1='15.5' y1='-15.5' x2='-15.5' y2='15.5' stroke-width='.8'/%3E%3Ccircle r='3' fill='%23f3cb68'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 html[data-cc-signature="nutcracker"] #cc-toolbar {
+  position: relative;
+  overflow: hidden;
   border-bottom: 0;
   background:
     var(--n-braid) left bottom / 100% 3px no-repeat,
     var(--cc-surface);
+}
+
+html[data-cc-signature="nutcracker"] #cc-toolbar > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-cc-signature="nutcracker"] #cc-toolbar::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  z-index: 0;
+  width: 56px;
+  height: 56px;
+  margin-top: -28px;
+  background: var(--n-gear) center / contain no-repeat;
+  opacity: 0.24;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-cc-signature="nutcracker"]:not([data-cc-motion="off"]):not([data-cc-paused="1"]) #cc-toolbar::before {
+    animation: n-lms-gear 40s linear infinite;
+  }
+
+  @keyframes n-lms-gear {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
 }
 
 html[data-cc-signature="nutcracker"] #cc-toolbar .cc-brand,
@@ -22,6 +55,7 @@ html[data-cc-signature="nutcracker"] #cc-directory h1 {
 }
 
 html[data-cc-signature="nutcracker"] #cc-directory .cc-columns {
+  padding-left: 15px;
   border-bottom: 1.5px solid rgb(217 168 67 / 42%);
 }
 
@@ -34,4 +68,18 @@ html[data-cc-signature="nutcracker"] #cc-directory .cc-course-row {
 html[data-cc-signature="nutcracker"] .cc-lms .cc-course-link {
   border: 1.5px solid rgb(243 203 104 / 52%);
   border-radius: 6px;
+}
+
+html[data-cc-signature="nutcracker"] .cc-lms .cc-course-link:hover {
+  border-color: #f3cb68;
+  background: var(--cc-hover);
+}
+
+@media print {
+  html[data-cc-signature="nutcracker"] body.cc-lms::before,
+  html[data-cc-signature="nutcracker"] body.cc-lms::after,
+  html[data-cc-signature="nutcracker"] #cc-toolbar::before,
+  html[data-cc-signature="nutcracker"] #cc-toolbar::after {
+    display: none !important;
+  }
 }

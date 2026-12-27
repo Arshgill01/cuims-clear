@@ -3,7 +3,8 @@
 // CHROME_BIN=/path/to/chrome npm test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 
@@ -336,5 +337,127 @@ firefoxTest("Firefox: Duty Leave goes to External and the card fills CUIMS's for
     assert.match(after.status, /is open in CUIMS's form: tick the lectures/);
   } finally {
     await browser.close();
+  }
+});
+
+firefoxTest("Firefox: Marks View computes CU-weighted average, tiles, chips, and toggles Aptitude & Soft Skills", async () => {
+  const { default: puppeteer } = await import("puppeteer-core");
+  const browser = await puppeteer.launch({ browser: "firefox", executablePath: FIREFOX, headless: true, enableExtensions: true });
+  try {
+    const page = (await browser.pages())[0] || (await browser.newPage());
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await browser.installExtension(path.resolve("outputs/cuims-clear-firefox"));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await servePortal(page, { "/frmStudentMarksView.aspx": marksPage("marks-current.html") });
+    await page.goto(`${ORIGIN}/frmStudentMarksView.aspx`);
+    await page.waitForSelector(".cc-mk .cc-mk-big b", { timeout: 15_000 });
+
+    const subjects = M.parseMarksPage(fixture("marks-current.html")).subjects;
+    const all = M.summarize(subjects, { includeSkills: true });
+    const without = M.summarize(subjects, { includeSkills: false });
+    const read = () => page.evaluate(() => ({
+      big: document.querySelector(".cc-mk-big b").textContent,
+      alt: document.querySelector(".cc-mk-alt b")?.textContent,
+      sub: document.querySelector(".cc-mk-sub").textContent,
+      tiles: document.querySelectorAll(".cc-mk-subject").length,
+      out: [...document.querySelectorAll(".cc-mk-subject.is-out .cc-mk-subject-name span")].map((node) => node.textContent),
+      chips: [...document.querySelectorAll(".cc-score")].map((node) => node.textContent),
+      switchOn: document.querySelector("[data-cc-skills]")?.checked,
+    }));
+    let view = await read();
+    assert.equal(view.big, M.formatPercent(all.average));
+    assert.equal(view.alt, `${M.formatPercent(all.raw.percent)}%`);
+    assert.match(view.sub, /^8 subjects, each counted equally/);
+    assert.equal(view.tiles, 8);
+    assert.deepEqual(view.out, []);
+    assert.deepEqual(view.chips, [...all.subjects].map((subject) => `${M.formatPercent(subject.percent)}%`));
+    assert.equal(view.switchOn, true);
+
+    await page.click("[data-cc-skills]");
+    await page.waitForFunction((expected) => document.querySelector(".cc-mk-big b")?.textContent === expected, { timeout: 10_000 }, M.formatPercent(without.average));
+    view = await read();
+    assert.match(view.sub, /^6 subjects/);
+    assert.deepEqual(view.out, ["24TDT-312", "24TDP-311"]);
+    assert.equal(view.switchOn, false);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+firefoxTest("Firefox: Medical Leave card picks absence run, fills From/To only, and leaves Proceed with the student", async () => {
+  const { default: puppeteer } = await import("puppeteer-core");
+  const temp = mkdtempSync(path.join(tmpdir(), "cc-ml-ff-"));
+  const extDir = path.join(temp, "extension");
+  cpSync(path.resolve("outputs/cuims-clear-firefox"), extDir, { recursive: true });
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const day = (back) => new Date(Date.parse(`${today}T00:00:00Z`) - back * 86400000).toISOString().slice(0, 10);
+  const fromDay = day(5);
+  const toDay = day(3);
+  const oldFrom = day(20);
+  const oldTo = day(19);
+  const seed = {
+    attendanceSnapshot: {
+      fetchedAt: new Date().toISOString(),
+      subjects: [
+        { code: "24CST-302", title: "Computer Networks", attended: 28, delivered: 36 },
+        { code: "24SMT-341", title: "Probability and Statistics", attended: 30, delivered: 36 },
+      ],
+    },
+    attendanceHistory: {
+      v: 1,
+      subjects: {
+        "24CST302": { attended: 28, delivered: 36, at: Date.now(), marks: [[fromDay, 570, "a"], [day(4), 570, "a"], [toDay, 570, "a"], [day(1), 570, "p"]] },
+        "24SMT341": { attended: 30, delivered: 36, at: Date.now(), marks: [[fromDay, 630, "a"], [toDay, 630, "a"], [day(1), 630, "p"]] },
+      },
+    },
+    attendanceLeaves: { v: 2, apps: { dl: [], ml: [] }, pending: {} },
+  };
+  const manifest = JSON.parse(readFileSync(path.join(extDir, "manifest.json"), "utf8"));
+  manifest.background.scripts.push("seed-ml-test.js");
+  writeFileSync(path.join(extDir, "manifest.json"), JSON.stringify(manifest));
+  writeFileSync(path.join(extDir, "seed-ml-test.js"), `chrome.storage.local.set(${JSON.stringify(seed)});`);
+
+  const browser = await puppeteer.launch({ browser: "firefox", executablePath: FIREFOX, headless: true, enableExtensions: true });
+  try {
+    const page = (await browser.pages())[0] || (await browser.newPage());
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await browser.installExtension(extDir);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const mlHtml = fixture("medical-leave.html").replaceAll("{{ML_FROM}}", oldFrom).replaceAll("{{ML_TO}}", oldTo);
+    await servePortal(page, { "/frmStudentMedicalLeaveApply.aspx": mlHtml });
+    await page.goto(`${ORIGIN}/frmStudentMedicalLeaveApply.aspx`);
+    await page.waitForSelector(".cc-ml .cc-dl-go:not([disabled])", { timeout: 15_000 });
+
+    const before = await page.evaluate(() => ({
+      chips: document.querySelectorAll(".cc-ml .cc-dl-day").length,
+      lectures: [...document.querySelectorAll(".cc-ml .cc-dl-lecture .cc-dl-subject")].map((n) => n.textContent),
+      proceeded: window.__proceeded,
+    }));
+    assert.equal(before.chips, 1);
+    assert.deepEqual(before.lectures, ["Computer Networks", "Probability and Statistics"]);
+    assert.equal(before.proceeded, 0);
+
+    await page.click(".cc-ml .cc-dl-go");
+    await page.waitForSelector('.cc-ml .cc-dl-status[data-tone="good"]', { timeout: 10_000 });
+    const fmt = (k) => `${k.slice(5, 7)}/${k.slice(8, 10)}/${k.slice(0, 4)}`;
+    const after = await page.evaluate(() => ({
+      from: document.getElementById("txtFromDate").value,
+      to: document.getElementById("txtToDate").value,
+      focused: document.activeElement?.id,
+      proceeded: window.__proceeded,
+      status: document.querySelector(".cc-ml .cc-dl-status").textContent,
+    }));
+    assert.equal(after.from, fmt(fromDay));
+    assert.equal(after.to, fmt(toDay));
+    assert.equal(after.focused, "BtnVerifyML");
+    assert.equal(after.proceeded, 0, "Proceed stays with the student");
+    assert.match(after.status, /press Proceed/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    rmSync(temp, { recursive: true, force: true });
   }
 });

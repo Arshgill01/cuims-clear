@@ -138,6 +138,12 @@ function setupUpdate(stored) {
   updateInfo = stored.updateInfo;
   updateDone = stored.updateDone;
   paintUpdate();
-  // At most every six hours on its own (update-check.js).
-  askUpdate({ type: "cuims-clear:update-status", check: true });
+  const U = globalThis.CuimsUpdate;
+  if (!U) return;
+  const info = U.normalize(stored.updateInfo);
+  if (U.due(info, Date.now(), false) || stored.updateInfo?.ready || stored.updateInfo?.found || U.available(info, currentVersion)) {
+    // At most every six hours on its own (update-check.js), or while an
+    // update is already found/ready.
+    askUpdate({ type: "cuims-clear:update-status", check: true });
+  }
 }

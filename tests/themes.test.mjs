@@ -298,3 +298,50 @@ test("only the signature themes mark the page with a signature, and switching aw
   const lms = readFileSync(new URL("../outputs/cuims-clear-firefox/lms-boot.js", import.meta.url), "utf8");
   assert.match(lms, /root\.dataset\.ccSignature = signature/);
 });
+
+test("themeMotion helpers apply/clear data-motion & data-cc-motion and mirror cleanly", () => {
+  const store = new Map();
+  const M = loadThemes({
+    localStorage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => store.set(k, String(v)),
+    },
+  });
+  assert.equal(M.mirroredMotion(), true, "motion enabled by default");
+  M.mirrorMotion(false);
+  assert.equal(M.mirroredMotion(), false);
+  M.mirrorMotion(true);
+  assert.equal(M.mirroredMotion(), true);
+
+  const popupDoc = { documentElement: { dataset: {} } };
+  M.applyMotionToPopup(popupDoc, false);
+  assert.equal(popupDoc.documentElement.dataset.motion, "off");
+  M.applyMotionToPopup(popupDoc, true);
+  assert.equal("motion" in popupDoc.documentElement.dataset, false);
+
+  const portalDoc = { documentElement: { dataset: {} } };
+  M.applyMotionToPortal(portalDoc, false);
+  assert.equal(portalDoc.documentElement.dataset.ccMotion, "off");
+  M.applyMotionToPortal(portalDoc, true);
+  assert.equal("ccMotion" in portalDoc.documentElement.dataset, false);
+});
+
+test("portal signature CSS hides body overlays in @media print and avoids mix-blend-mode on fixed body::after", () => {
+  for (const file of ["alpine-cuims.css", "nutcracker-cuims.css", "chalk-cuims.css", "founders-cuims.css"]) {
+    const css = read(file);
+    assert.match(css, /@media print\s*\{[\s\S]*body::before[\s\S]*body::after[\s\S]*display:\s*none\s*!important/, `${file} hides body::before/body::after in @media print`);
+  }
+  for (const file of ["alpine.css", "alpine-cuims.css", "alpine-lms.css", "nutcracker.css", "nutcracker-cuims.css", "nutcracker-lms.css", "chalk.css", "chalk-cuims.css", "chalk-lms.css", "founders.css", "founders-cuims.css", "founders-lms.css"]) {
+    const css = read(file);
+    for (const match of css.matchAll(/body::after\s*\{([^}]*)\}/g)) {
+      assert.doesNotMatch(match[1], /mix-blend-mode\s*:/i, `${file}: body::after must not use mix-blend-mode`);
+    }
+  }
+});
+
+test("popup.css .due-* rules never reference undefined --tone-low-ink / --tone-tight-ink", () => {
+  const css = read("popup.css");
+  const dueBlocks = [...css.matchAll(/\.due[^{]*\{[^}]*\}/g)].map((m) => m[0]).join("\n");
+  assert.ok(dueBlocks.length > 0, ".due-* rules exist");
+  assert.doesNotMatch(dueBlocks, /var\(--tone-(?:low|tight)-ink\)/, ".due-* must use root tokens like --bad-ink / --warn-ink");
+});

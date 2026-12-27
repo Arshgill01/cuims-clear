@@ -11,7 +11,7 @@ html:is([data-signature="founders"], [data-signature="black"]) {
   --f-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
   --f-mono: "Courier New", Courier, "Nimbus Mono PS", monospace;
   --f-red: #b4322a;
-  --f-foil: linear-gradient(100deg, #5e420c 0%, #8f6a1b 24%, #a17a22 38%, #7d5a14 56%, #9c721c 74%, #5e420c 100%);
+  --f-foil: linear-gradient(100deg, #4f3708 0%, #6e4f10 24%, #7c5a13 38%, #5d410b 56%, #755411 74%, #4f3708 100%);
   --f-foil-dark: linear-gradient(100deg, #b98c2e 0%, #f3d98a 30%, #c99a3a 52%, #f0d07a 74%, #b48628 100%);
   --f-mark: rgb(240 199 94 / 55%);
   --f-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32  0 0 0 0 .26  0 0 0 0 .16  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -26,7 +26,6 @@ html:is([data-signature="founders"], [data-signature="black"]) body::after {
   z-index: 60;
   pointer-events: none;
   background-image: var(--f-grain);
-  mix-blend-mode: multiply;
 }
 
 /* ---- letterpress ---- */
@@ -106,8 +105,8 @@ html:is([data-signature="founders"], [data-signature="black"]) .fc-eyebrow {
 }
 
 html:is([data-signature="founders"], [data-signature="black"]) .rail-tabs button {
-  font-size: 11px;
-  letter-spacing: 0;
+  font-size: 10px;
+  letter-spacing: -0.02em;
 }
 
 /* Courier is light at small sizes: nothing of it under 11px. */
@@ -126,12 +125,7 @@ html:is([data-signature="founders"], [data-signature="black"]) .open-link {
 
 /* Cards are slips of the same paper: square-ish corners, a tear line
    between rows instead of a box round each. */
-html:is([data-signature="founders"], [data-signature="black"]) .course,
-html:is([data-signature="founders"], [data-signature="black"]) .summary,
-html:is([data-signature="founders"], [data-signature="black"]) .fc-card,
-html:is([data-signature="founders"], [data-signature="black"]) .club-card,
-html:is([data-signature="founders"], [data-signature="black"]) .goal,
-html:is([data-signature="founders"], [data-signature="black"]) .overall {
+html:is([data-signature="founders"], [data-signature="black"]) :is(.course, .summary, .fc-card, .fc-subject, .club-card:not(.receipt-card):not(.wrapped-card), .goal, .overall, .leave, .gpa-teaser, .due-item, .rs-envelope, .mk-skills, .rs-shield, .rs-notice, .access-banner, .update-banner) {
   border-radius: 4px;
 }
 
@@ -145,6 +139,9 @@ html:is([data-signature="founders"], [data-signature="black"]) .course-list {
 html:is([data-signature="founders"], [data-signature="black"]) .course {
   border: 0;
   border-radius: 0;
+}
+
+html:is([data-signature="founders"], [data-signature="black"]) .course:not(.tone-tight):not(.tone-low) {
   background: transparent;
 }
 
@@ -172,7 +169,6 @@ html:is([data-signature="founders"], [data-signature="black"]) .rail-tabs button
 /* Small states are pressed on: Courier caps in an inked box, a little crooked. */
 html:is([data-signature="founders"], [data-signature="black"]) .chip,
 html:is([data-signature="founders"], [data-signature="black"]) .tag-vdl,
-html:is([data-signature="founders"], [data-signature="black"]) .fc-pill,
 html:is([data-signature="founders"], [data-signature="black"]) .fc-class-now {
   border: 1.5px solid currentColor;
   border-radius: 3px;
@@ -183,6 +179,26 @@ html:is([data-signature="founders"], [data-signature="black"]) .fc-class-now {
   transform: rotate(-2deg);
   -webkit-mask: var(--f-ink-edge);
   mask: var(--f-ink-edge);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:is([data-signature="founders"], [data-signature="black"]):not([data-motion="off"]) .rail-tabs button[aria-selected="true"] svg {
+    animation: f-stamp 180ms ease-out both;
+  }
+
+  html:is([data-signature="founders"], [data-signature="black"]):not([data-motion="off"]) .fc-hero:not(.gpa-hero) .fc-big {
+    animation: f-reveal 360ms cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  }
+
+  @keyframes f-stamp {
+    from { transform: scale(1.14) rotate(-4deg); }
+    to { transform: scale(1) rotate(-8deg); }
+  }
+
+  @keyframes f-reveal {
+    from { opacity: 0.35; transform: translate3d(0, 4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
 }
 
 /* ---- notebook ---- */
@@ -241,10 +257,6 @@ html[data-signature="black"] {
     linear-gradient(currentColor, currentColor) right top / 9px 1px, linear-gradient(currentColor, currentColor) right top / 1px 9px,
     linear-gradient(currentColor, currentColor) left bottom / 9px 1px, linear-gradient(currentColor, currentColor) left bottom / 1px 9px,
     linear-gradient(currentColor, currentColor) right bottom / 9px 1px, linear-gradient(currentColor, currentColor) right bottom / 1px 9px;
-}
-
-html[data-signature="black"] body::after {
-  mix-blend-mode: screen;
 }
 
 /* The mark is the gold stamp. */

@@ -261,8 +261,10 @@
   }
 
   const number = (text) => {
-    const value = Number(String(text ?? "").replace(/[^\d.]/g, ""));
-    return String(text ?? "").trim() !== "" && Number.isFinite(value) ? value : null;
+    const digits = String(text ?? "").replace(/[^\d.]/g, "");
+    if (!digits) return null;
+    const value = Number(digits);
+    return Number.isFinite(value) ? value : null;
   };
 
   // A cell that is only a number: "60", "7.5" ("Worksheet/Projects 1" is a

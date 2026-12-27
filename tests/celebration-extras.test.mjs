@@ -79,17 +79,81 @@ test("Wrapped counts every posted class and finds the day, the subject and the l
   assert.equal(s.ending, null);
   assert.equal(W.stats({ snapshot, history: { subjects: {} } }), null, "too little to tell");
 
-  // With official Result + Marks View, Wrapped adds the "How it ended" closing card.
+  // Non-overlapping Result (earlier semester codes) must NOT attach an ending card.
   const baseCards = W.cards(s, { brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#c9553f" }, false);
-  const result = M.parseResultPage(readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8"));
-  const examMarks = { current: "1", sessions: { 1: { subjects: [{ code: "24CSH-103", title: "Data Structures", items: [{ name: "MST-1", max: 20, got: 16, absent: false }] }] } } };
-  const withResult = W.stats({ snapshot, history, ledger: { captchas: 3 }, best: 12, result, marks: examMarks });
-  assert.equal(withResult.ending.sem, 2);
-  assert.equal(withResult.ending.sgpa, 8.78);
-  assert.equal(withResult.ending.cgpa, 8.28);
-  assert.equal(withResult.ending.internalAvg, 80);
+  const unrelatedResult = M.parseResultPage(readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8"));
+  const examMarks = {
+    current: "1",
+    sessions: {
+      1: {
+        subjects: [
+          { code: "24CST-302", title: "Computer Networks", items: [{ name: "MST-1", max: 20, got: 16, absent: false }] },
+          { code: "24CSP-305", title: "Competitive Coding-II", items: [{ name: "Experiment-1", max: 30, got: 27, absent: false }] },
+        ],
+      },
+    },
+  };
+  const withUnrelated = W.stats({ snapshot, history, ledger: { captchas: 3 }, best: 12, result: unrelatedResult, marks: examMarks });
+  assert.equal(withUnrelated.ending, null, "unrelated semester codes must not produce an ending card");
+  const unrelatedCards = W.cards(withUnrelated, { brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#c9553f" }, false);
+  assert.equal(unrelatedCards.length, baseCards.length);
+
+  // Overlapping Result (current semester codes) adds the "How it ended" closing card.
+  const overlappingResult = {
+    cgpa: 8.62,
+    semesters: [
+      ...unrelatedResult.semesters,
+      {
+        sem: 3,
+        sgpa: 9.11,
+        courses: [
+          { code: "24CST-302", title: "Computer Networks", credits: 4, grade: "A" },
+          { code: "24CSP-305", title: "Competitive Coding-II", credits: 2, grade: "A+" },
+          { code: "24SMT-341", title: "Probability and Statistics", credits: 3, grade: "A" },
+        ],
+      },
+    ],
+  };
+  const withResult = W.stats({ snapshot, history, ledger: { captchas: 3 }, best: 12, result: overlappingResult, marks: examMarks });
+  assert.equal(withResult.ending.sem, 3);
+  assert.equal(withResult.ending.sgpa, 9.11);
+  assert.equal(withResult.ending.cgpa, 8.62);
+  assert.equal(withResult.ending.internalAvg, 85);
   const fullCards = W.cards(withResult, { brand: "#181a17", paper: "#ededec", muted: "#b0b1b0", line: "#363835", accent: "#b7f34a", bad: "#c9553f" }, false);
   assert.equal(fullCards.length, baseCards.length + 1);
+});
+
+test("Wrapped sealed-result spoiler guard strips unsealed semesters before stats", () => {
+  const { CuimsClub: C, CuimsWrapped: W, CuimsMarks: M } = load(["attendance-model.js", "academic-calendar.js", "attendance-view.js", "marks-model.js", "ledger.js", "wrapped.js", "celebrate.js"]);
+  const { snapshot, history } = semester({ until: "2026-10-16" });
+  const unrelated = M.parseResultPage(readFileSync(new URL("./fixtures/cuims/result.html", import.meta.url), "utf8"));
+  const result = {
+    cgpa: 8.62,
+    semesters: [
+      ...unrelated.semesters,
+      {
+        sem: 3,
+        sgpa: 9.11,
+        courses: [
+          { code: "24CST-302", title: "Computer Networks", credits: 4, grade: "A" },
+          { code: "24CSP-305", title: "Competitive Coding-II", credits: 2, grade: "A+" },
+        ],
+      },
+    ],
+  };
+  // Sem 3 is still sealed (seenSem: 2): unsealedSafeResult strips Sem 3 and clears CGPA.
+  const sealedSafe = C.unsealedSafeResult(result, { seenSem: 2 });
+  assert.equal(sealedSafe.cgpa, null);
+  assert.deepEqual(sealedSafe.semesters.map((sem) => sem.sem), [1, 2]);
+  const sealedStats = W.stats({ snapshot, history, result: sealedSafe });
+  assert.equal(sealedStats.ending, null, "sealed Sem 3 must not spoil Wrapped");
+
+  // Once unsealed (seenSem: 3), Sem 3 passes through intact.
+  const unsealedSafe = C.unsealedSafeResult(result, { seenSem: 3 });
+  assert.equal(unsealedSafe.cgpa, 8.62);
+  assert.equal(W.stats({ snapshot, history, result: unsealedSafe }).ending?.sem, 3);
+  // First-ever semester sealed (seenSem: 0): returns null.
+  assert.equal(C.unsealedSafeResult({ cgpa: 8.5, semesters: [{ sem: 1, sgpa: 8.5, courses: [] }] }, { seenSem: 0 }), null);
 });
 
 test("the heatmap has a square per class day, Monday to Saturday, and counts days without a miss", () => {

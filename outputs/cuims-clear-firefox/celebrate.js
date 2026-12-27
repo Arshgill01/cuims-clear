@@ -23,6 +23,7 @@
     attendanceTimetable: null,
     attendanceDateSheet: null,
     attendanceResult: null,
+    resultReveal: null,
     attendanceExamMarks: null,
     marksIncludeSkills: true,
     attendanceCourseInfo: null,
@@ -67,6 +68,18 @@
   }
 
   const thousands = (n) => Number(n || 0).toLocaleString("en-IN");
+  const CARD_WORDS = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+
+  // Strip any unsealed semester (sem > seenSem) so Wrapped never spoils a
+  // newly posted result before the student unseals it on the Result tab.
+  function unsealedSafeResult(result, reveal) {
+    if (!result || typeof result !== "object") return null;
+    const seenSem = Number.isFinite(Number(reveal?.seenSem)) ? Number(reveal.seenSem) : 0;
+    const semesters = Array.isArray(result.semesters) ? result.semesters : [];
+    const safe = semesters.filter((semester) => !(Number(semester?.sem) > seenSem));
+    if (safe.length === semesters.length) return result;
+    return safe.length ? { ...result, cgpa: null, semesters: safe } : null;
+  }
 
   // ---- the semester, from what the Attendance tab already has ----
 
@@ -679,7 +692,7 @@
           history: stored.attendanceHistory,
           timetable: Array.isArray(stored.attendanceTimetable?.slots) ? stored.attendanceTimetable.slots : Array.isArray(stored.attendanceSnapshot?.slots) ? stored.attendanceSnapshot.slots : [],
           sheet: Array.isArray(stored.attendanceDateSheet?.exams) ? stored.attendanceDateSheet.exams : [],
-          result: stored.attendanceResult && typeof stored.attendanceResult === "object" ? stored.attendanceResult : null,
+          result: unsealedSafeResult(stored.attendanceResult && typeof stored.attendanceResult === "object" ? stored.attendanceResult : null, stored.resultReveal),
           marks: stored.attendanceExamMarks && typeof stored.attendanceExamMarks === "object" ? stored.attendanceExamMarks : null,
           includeSkills: stored.marksIncludeSkills !== false,
           plans: stored.attendanceCourseInfo?.courses || null,
@@ -708,25 +721,48 @@
         </section>`;
     }
 
+    function wrappedStats() {
+      const W = root.CuimsWrapped;
+      if (!W || !data.history || !Object.keys(data.history.subjects || {}).length) return null;
+      return W.stats({
+        snapshot: data.snapshot,
+        history: data.history,
+        ledger: data.ledger,
+        best: data.best,
+        calendar: data.calendar,
+        todayKey: data.todayKey,
+        result: data.result,
+        marks: data.marks,
+        includeSkills: data.includeSkills,
+        plans: data.plans,
+      });
+    }
+
     // Semester Wrapped: sealed like the capsule until the last teaching day.
     function wrappedCard() {
       const last = root.CuimsAttendance?.lastTeachingDay?.(keyToNumber(data.todayKey), { calendar: data.calendar });
       const opens = last != null ? numberToKey(last) : capsuleOpensOn(data.todayKey, data.calendar, data.exams);
       const open = last != null && keyToNumber(data.todayKey) >= last;
-      const ready = Boolean(root.CuimsWrapped && data.history && Object.keys(data.history.subjects || {}).length);
+      const hasHistory = Boolean(root.CuimsWrapped && data.history && Object.keys(data.history.subjects || {}).length);
+      const stats = hasHistory ? wrappedStats() : null;
+      const ready = Boolean(stats);
       const days = keyToNumber(opens) - keyToNumber(data.todayKey);
-      const hasEnding = Boolean(root.CuimsMarks?.latestSemester?.(data.result));
+      const hasEnding = Boolean(stats?.ending);
+      const count = stats ? root.CuimsWrapped.cards(stats, {}, !open).length : 0;
+      const countWord = CARD_WORDS[count] || String(count);
       return `
         <section class="club-card wrapped-card${open ? " is-open" : ""}" aria-labelledby="wrapped-title">
           <div class="wrapped-teaser">
             <p class="wrapped-kicker" id="wrapped-title">Semester Wrapped</p>
             <p class="wrapped-headline">${open ? "Your semester, wrapped." : `Opens ${esc(shortDate(opens))}`}</p>
             <p class="wrapped-copy">${
-              !ready
+              !hasHistory
                 ? "Needs your attendance first: open the Attendance tab once."
-                : open
-                  ? `Your days, your subjects, your closest call${hasEnding ? ", and how it ended" : ""}. ${hasEnding ? "Seven" : "Six"} cards, each one saves as a story.`
-                  : `${days === 1 ? "Tomorrow" : `${days} days`}, on the last day of classes. Your days, your subjects, your closest call.`
+                : !ready
+                  ? "Needs at least 20 posted classes to wrap the semester."
+                  : open
+                    ? `Your days, your subjects, your closest call${hasEnding ? ", and how it ended" : ""}. ${countWord} ${count === 1 ? "card" : "cards"}, each one saves as a story.`
+                    : `${days === 1 ? "Tomorrow" : `${days} days`}, on the last day of classes. Your days, your subjects, your closest call.`
             }</p>
             ${ready ? `<div class="wrapped-actions"><button type="button" class="receipt-button" data-wrapped-open="${open ? "full" : "peek"}">${open ? "Open it" : "Peek at it so far"}</button></div>` : ""}
           </div>
@@ -757,7 +793,11 @@
       const classes = calendarClasses();
       const exams = calendarExams();
       if (!classes.length && !exams.length) return "";
-      const until = root.CuimsAttendance?.lastTeachingDay?.(keyToNumber(data.todayKey), { calendar: data.calendar });
+      const A = root.CuimsAttendance;
+      const today = keyToNumber(data.todayKey);
+      const last = A?.lastTeachingDay?.(today, { calendar: data.calendar });
+      const upcoming = last == null || last < today ? A?.upcomingWindow?.(today, { calendar: data.calendar }) : null;
+      const until = upcoming ? upcoming.lastDay : last != null && last >= today ? last : null;
       return `
         <section class="club-card cal-card" aria-labelledby="cal-title">
           <div class="section-head">
@@ -811,7 +851,7 @@
 
     function openWrapped(mode) {
       const W = root.CuimsWrapped;
-      const s = W?.stats({ snapshot: data.snapshot, history: data.history, ledger: data.ledger, best: data.best, calendar: data.calendar, todayKey: data.todayKey, result: data.result, marks: data.marks, includeSkills: data.includeSkills, plans: data.plans });
+      const s = wrappedStats();
       if (!s) return announce?.("Not enough classes posted yet for a Wrapped.");
       game?.pause();
       W.open(document.body, s, { soFar: mode !== "full", announce });
@@ -842,7 +882,8 @@
     }
 
     function render({ printing = false } = {}) {
-      game?.pause();
+      game?.destroy?.();
+      game = null;
       view.innerHTML = `<div class="club">${receiptCard(printing)}${wrappedCard()}${heatCard()}${gameCard()}${capsuleCard()}${calendarCard()}</div>`;
       const canvas = view.querySelector(".proxy-canvas");
       game = root.CuimsProxyRun?.create(canvas, {
@@ -1009,5 +1050,5 @@
     return last != null && keyToNumber(todayKey) >= last && Number(seen.at) < Date.parse(`${numberToKey(last)}T00:00:00+05:30`);
   }
 
-  root.CuimsClub = { mount, hasNews, receiptLines, semesterStats, capsuleOpensOn, bars, heatmapModel, fitLines };
+  root.CuimsClub = { mount, hasNews, receiptLines, semesterStats, capsuleOpensOn, bars, heatmapModel, fitLines, unsealedSafeResult };
 })(globalThis);

@@ -5,8 +5,11 @@
   const api = root.CuimsDeadlines || (root.CuimsDeadlines = {});
   const esc = (value) => root.CuimsAttendance.escapeHtml(value);
 
-  const when = (ms) =>
-    new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hourCycle: "h12" }).format(new Date(ms));
+  let whenFormat = null;
+  const when = (ms) => {
+    whenFormat ||= new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hourCycle: "h12" });
+    return whenFormat.format(new Date(ms));
+  };
 
   function item(event, now) {
     const meta = [event.course || event.code, event.kind].filter(Boolean).join(" · ");

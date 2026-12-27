@@ -152,8 +152,8 @@
 }
 
 @keyframes receipt-ink {
-  from { opacity: 0.15; filter: blur(0.6px); }
-  to { opacity: 1; filter: none; }
+  from { opacity: 0.15; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
 }
 
 .r-line {
@@ -651,7 +651,7 @@
 .wrapped {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 70;
   display: grid;
   grid-template-rows: 1fr auto;
   gap: 8px;
@@ -700,10 +700,10 @@
 .wrapped-button {
   min-height: 34px;
   padding: 0 14px;
-  border: 1px solid #b7f34a;
+  border: 1px solid var(--accent-line);
   border-radius: 999px;
-  background: #b7f34a;
-  color: #18200d;
+  background: var(--accent);
+  color: var(--accent-ink);
   font: inherit;
   font-size: 12.5px;
   font-weight: 750;

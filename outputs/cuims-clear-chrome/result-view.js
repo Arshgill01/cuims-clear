@@ -23,13 +23,52 @@
   const gpa = (value) => (value == null || !Number.isFinite(value) ? "—" : (Math.round(value * 100) / 100).toFixed(2));
   const deltaText = (value) => (value == null || !Number.isFinite(value) ? "" : `${value >= 0 ? "+" : "−"}${Math.abs(Math.round(value * 100) / 100).toFixed(2)}`);
   const plural = (count, noun) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+  const codeKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const semLabel = (sem) => (sem != null && sem !== "" ? `Semester ${sem}` : "Latest semester");
+  const semTag = (sem) => (sem != null && sem !== "" ? `Sem ${sem}` : "Latest sem");
+  const semShort = (sem) => (sem != null && sem !== "" ? `S${sem}` : "S?");
+  const slipFilename = (latest) => (latest?.sem != null && latest.sem !== "" ? `cuims-clear-result-sem${latest.sem}.png` : "cuims-clear-result.png");
+
+  function gradeLabel(grade) {
+    const raw = String(grade ?? "").trim();
+    if (!raw || /^(?:-|-{2,3}|n\/?a)$/i.test(raw)) return "Pending";
+    return raw;
+  }
+
+  function courseRevealKey(course, index) {
+    const code = codeKey(course?.code);
+    if (code) return code;
+    const title = String(course?.title || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return title ? `title:${title}` : `idx:${index}`;
+  }
+
+  function isCourseRevealed(revealed, course, index) {
+    if (!revealed) return false;
+    const set = revealed instanceof Set ? revealed : new Set(revealed);
+    if (set.has(index)) return true;
+    return set.has(courseRevealKey(course, index));
+  }
 
   function normalizeReveal(stored) {
     const raw = stored && typeof stored === "object" ? stored : {};
+    const seen = new Set();
+    const revealed = [];
+    if (Array.isArray(raw.revealed)) {
+      for (const entry of raw.revealed) {
+        if (typeof entry === "number" && Number.isInteger(entry) && entry >= 0) {
+          if (!seen.has(entry)) { seen.add(entry); revealed.push(entry); }
+        } else if (typeof entry === "string") {
+          const trimmed = entry.trim();
+          if (!trimmed) continue;
+          const value = /^\d+$/.test(trimmed) ? Number(trimmed) : trimmed;
+          if (!seen.has(value)) { seen.add(value); revealed.push(value); }
+        }
+      }
+    }
     return {
       seenSem: Number.isFinite(Number(raw.seenSem)) ? Number(raw.seenSem) : 0,
       unsealingSem: Number.isFinite(Number(raw.unsealingSem)) ? Number(raw.unsealingSem) : 0,
-      revealed: Array.isArray(raw.revealed) ? raw.revealed.map(Number).filter((n) => Number.isInteger(n) && n >= 0) : [],
+      revealed,
       slipMode: ["full", "summary", "cleared"].includes(raw.slipMode) ? raw.slipMode : "full",
       archivedPredictions: raw.archivedPredictions && typeof raw.archivedPredictions === "object" ? raw.archivedPredictions : {},
     };
@@ -51,9 +90,10 @@
   function renderSealedNotice(result, reveal) {
     if (!hasUnsealed(result, reveal)) return "";
     const latest = M().latestSemester(result);
+    const headline = latest.partial ? `${semLabel(latest.sem)} grades are posting` : `${semLabel(latest.sem)} result is out`;
     return `<button type="button" class="rs-notice" data-marks-part="result">
       <span class="rs-notice-dot" aria-hidden="true"></span>
-      <span><strong>Semester ${esc(String(latest.sem))} result is out</strong></span>
+      <span><strong>${esc(headline)}</strong></span>
       <span class="rs-notice-go">Unseal <span aria-hidden="true">→</span></span>
     </button>`;
   }
@@ -78,7 +118,7 @@
     const note = state.working
       ? state.phase || "Checking Result…"
       : result?.savedAt
-        ? `Checked ${A().ago(result.savedAt, now)}${latest && !sealed ? ` · Sem ${latest.sem}` : ""}`
+        ? `Checked ${A().ago(result.savedAt, now)}${latest && !sealed ? ` · ${semTag(latest.sem)}` : ""}`
         : "Not checked yet";
     const button = state.hasLogin === false
       ? ""
@@ -105,11 +145,18 @@
   // ---- calm unseal flow ----
 
   function sealedEnvelope(latest) {
-    return `<section class="rs-envelope" aria-label="Semester ${esc(String(latest.sem))} result sealed">
+    const label = semLabel(latest.sem);
+    const posted = latest.courses.length - (latest.pendingCount || 0);
+    const eyebrow = latest.provisional ? "Grades posted · SGPA estimated" : "Official result ready";
+    const title = latest.partial ? `${label} grades are posting` : `${label} result is out`;
+    const copy = latest.partial
+      ? `${posted} of ${latest.courses.length} subjects graded so far. Unseal each course at your own pace, or open the whole sheet at once.`
+      : `${plural(latest.courses.length, "subject")} on your sheet. Unseal each course at your own pace, or open the whole sheet at once.`;
+    return `<section class="rs-envelope" aria-label="${esc(label)} result sealed">
       <div class="rs-seal" aria-hidden="true"><span>//</span></div>
-      <p class="rs-eyebrow">Official result ready</p>
-      <h2 class="rs-env-title">Semester ${esc(String(latest.sem))} result is out</h2>
-      <p class="rs-env-copy">${esc(plural(latest.courses.length, "subject"))} on your sheet. Unseal each course at your own pace, or open the whole sheet at once.</p>
+      <p class="rs-eyebrow">${esc(eyebrow)}</p>
+      <h2 class="rs-env-title">${esc(title)}</h2>
+      <p class="rs-env-copy">${esc(copy)}</p>
       <div class="rs-env-actions">
         <button type="button" class="save-button" data-result-unseal="step">Unseal one by one</button>
         <button type="button" class="clear-button" data-result-unseal="all">Show all at once</button>
@@ -119,11 +166,11 @@
 
   function unsealingView(latest, reveal) {
     const shown = new Set(reveal.revealed);
-    const openedCourses = latest.courses.filter((_, index) => shown.has(index));
+    const openedCourses = latest.courses.filter((course, index) => isCourseRevealed(shown, course, index));
     const openedCredits = M().gradedCredits(openedCourses);
     const openedPoints = openedCourses.reduce((sum, course) => {
       const pts = M().gradePoints(course.grade);
-      return pts == null ? sum : sum + pts * course.credits;
+      return pts == null || !(course.credits > 0) ? sum : sum + pts * course.credits;
     }, 0);
     const runningSgpa = openedCredits > 0 ? openedPoints / openedCredits : null;
     const priorCredits = latest.totalCredits - latest.credits;
@@ -131,32 +178,34 @@
     const runningCgpa = openedCredits > 0 && priorCredits > 0 ? (priorPoints + openedPoints) / (priorCredits + openedCredits) : null;
     const rows = latest.courses
       .map((course, index) => {
-        const isOpen = shown.has(index);
+        const isOpen = isCourseRevealed(shown, course, index);
         const band = M().gradeBand(course.grade);
+        const cr = course.credits > 0 ? ` · ${esc(M().round2(course.credits))} cr` : "";
         if (isOpen) {
           return `<li class="rs-flip is-open">
             <div class="rs-course-info">
               <strong class="rs-course-title">${esc(course.title)}</strong>
-              <span class="rs-course-meta">${esc(course.code)}${course.credits ? ` · ${esc(M().round2(course.credits))} cr` : ""}</span>
+              <span class="rs-course-meta">${esc(course.code)}${cr}</span>
             </div>
-            <span class="rs-grade is-${esc(band)}">${esc(course.grade)}</span>
+            <span class="rs-grade is-${esc(band)}">${esc(gradeLabel(course.grade))}</span>
           </li>`;
         }
         return `<li>
           <button type="button" class="rs-flip is-sealed" data-result-flip="${index}" aria-label="Reveal grade for ${esc(course.title)}">
             <span class="rs-course-info">
               <strong class="rs-course-title">${esc(course.title)}</strong>
-              <span class="rs-course-meta">${esc(course.code)}${course.credits ? ` · ${esc(M().round2(course.credits))} cr` : ""}</span>
+              <span class="rs-course-meta">${esc(course.code)}${cr}</span>
             </span>
             <span class="rs-tap">Tap to reveal</span>
           </button>
         </li>`;
       })
       .join("");
-    return `<section class="fc-hero rs-hero is-${runningSgpa == null ? "none" : runningSgpa >= 7 ? "good" : runningSgpa >= 5 ? "risk" : "low"}" aria-label="Unsealing semester ${esc(String(latest.sem))}">
+    const label = semLabel(latest.sem);
+    return `<section class="fc-hero rs-hero is-${runningSgpa == null ? "none" : runningSgpa >= 7 ? "good" : runningSgpa >= 5 ? "risk" : "low"}" aria-label="Unsealing ${esc(label)}">
       <div class="fc-hero-top">
         <div class="fc-hero-figure">
-          <p class="fc-eyebrow">Semester ${esc(String(latest.sem))} · ${openedCourses.length} of ${latest.courses.length} revealed</p>
+          <p class="fc-eyebrow">${esc(label)} · ${openedCourses.length} of ${latest.courses.length} revealed</p>
           <p class="fc-big">${esc(gpa(runningSgpa))}</p>
           <p class="fc-range">${openedCredits > 0 ? `running SGPA over ${esc(M().round2(openedCredits))} credits` : "Tap any subject below to reveal its grade"}</p>
         </div>
@@ -179,23 +228,36 @@
   // ---- revealed cards ----
 
   function resultHero(latest) {
-    const tone = !latest.allPassed ? "low" : latest.sgpa >= 7 ? "good" : latest.sgpa >= 5 ? "risk" : "low";
+    const label = semLabel(latest.sem);
+    const posted = latest.courses.length - (latest.pendingCount || 0);
+    const tone = latest.failed > 0 ? "low" : latest.sgpa == null ? "none" : latest.sgpa >= 7 ? "good" : latest.sgpa >= 5 ? "risk" : "low";
     const change = deltaText(latest.cgpaDelta);
-    const status = latest.allPassed ? "all cleared" : `${plural(latest.failed, "subject")} to reappear`;
+    const eyebrow = latest.partial
+      ? `${label} · ${posted} of ${latest.courses.length} graded`
+      : latest.provisional
+        ? `${label} · provisional`
+        : `${label} · official`;
+    const statusParts = [];
+    if (latest.credits > 0) statusParts.push(`${M().round2(latest.credits)} credits`);
+    if (latest.sgpaProvisional) statusParts.push("SGPA estimated");
+    if (latest.failed > 0) statusParts.push(`${plural(latest.failed, "subject")} to reappear`);
+    if (latest.partial) statusParts.push(`${latest.pendingCount} pending`);
+    else if (latest.allPassed) statusParts.push("all cleared");
+    const status = statusParts.join(" · ");
     const bars = latest.semesters.length > 1
       ? `<ol class="mk-sems rs-sems" aria-label="SGPA by semester">${latest.semesters
-          .map((sem) => `<li${sem.sem === latest.sem ? ' class="is-latest"' : ""}><span class="mk-sem-bar" style="height:${Math.max(8, Math.min(100, (sem.sgpa ?? 0) * 10)).toFixed(0)}%"></span><b>${esc(gpa(sem.sgpa))}</b><span>S${esc(String(sem.sem))}</span></li>`)
+          .map((sem) => `<li${sem.sem === latest.sem ? ' class="is-latest"' : ""}><span class="mk-sem-bar" style="height:${Math.max(8, Math.min(100, (sem.sgpa ?? 0) * 10)).toFixed(0)}%"></span><b>${esc(gpa(sem.sgpa))}</b><span>${esc(semShort(sem.sem))}</span></li>`)
           .join("")}</ol>`
       : "";
-    return `<section class="fc-hero rs-hero is-${tone}" aria-label="Semester ${esc(String(latest.sem))} SGPA ${esc(gpa(latest.sgpa))}, CGPA ${esc(gpa(latest.cgpa))}">
+    return `<section class="fc-hero rs-hero is-${tone}" aria-label="${esc(label)} SGPA ${esc(gpa(latest.sgpa))}, CGPA ${esc(gpa(latest.cgpa))}">
       <div class="fc-hero-top">
         <div class="fc-hero-figure">
-          <p class="fc-eyebrow">Semester ${esc(String(latest.sem))} · official</p>
+          <p class="fc-eyebrow">${esc(eyebrow)}</p>
           <p class="fc-big">${esc(gpa(latest.sgpa))}</p>
-          <p class="fc-range">${esc(M().round2(latest.credits))} credits · ${esc(status)}</p>
+          <p class="fc-range">${esc(status)}</p>
         </div>
         <div class="fc-verdict gpa-verdict">
-          <span class="gpa-verdict-label">CGPA</span>
+          <span class="gpa-verdict-label">${latest.cgpaProvisional ? "Provisional CGPA" : "CGPA"}</span>
           <strong>${esc(gpa(latest.cgpa))}</strong>
           <span>${esc(change ? `${change} from ${gpa(latest.cgpaBefore)}` : `${M().round2(latest.totalCredits)} credits`)}</span>
         </div>
@@ -205,28 +267,30 @@
   }
 
   function coursesCard(latest) {
+    const label = semLabel(latest.sem);
     const rows = latest.courses
       .map((course) => {
         const band = M().gradeBand(course.grade);
+        const cr = course.credits > 0 ? ` · ${esc(M().round2(course.credits))} cr` : "";
         return `<li class="rs-course-row">
           <div class="rs-course-info">
             <strong class="rs-course-title">${esc(course.title)}</strong>
-            <span class="rs-course-meta">${esc(course.code)}${course.credits ? ` · ${esc(M().round2(course.credits))} cr` : ""}</span>
+            <span class="rs-course-meta">${esc(course.code)}${cr}</span>
           </div>
-          <span class="rs-grade is-${esc(band)}">${esc(course.grade)}</span>
+          <span class="rs-grade is-${esc(band)}">${esc(gradeLabel(course.grade))}</span>
         </li>`;
       })
       .join("");
-    return `<section class="leave rs-card" aria-label="Semester ${esc(String(latest.sem))} grades">
+    return `<section class="leave rs-card" aria-label="${esc(label)} grades">
       <div class="section-head">
-        <span class="section-label">Semester ${esc(String(latest.sem))} grades</span>
+        <span class="section-label">${esc(label)} grades</span>
         <span class="section-meta">${esc(plural(latest.courses.length, "subject"))}</span>
       </div>
       <ul class="rs-course-list">${rows}</ul>
     </section>`;
   }
 
-  function predictionCard(diff, hasActiveCalc) {
+  function predictionCard(diff, hasActiveCalc, latest) {
     if (!diff) return "";
     const delta = diff.sgpaDelta;
     const tone = delta == null ? "quiet" : Math.abs(delta) < 0.005 ? "good" : delta > 0 ? "good" : "warn";
@@ -255,6 +319,7 @@
     const surprise = diff.bestSurprise
       ? `<p class="rs-diff-note">Biggest lift: <strong>${esc(diff.bestSurprise.title)}</strong> (${esc(diff.bestSurprise.predicted)} → ${esc(diff.bestSurprise.actual)}).</p>`
       : "";
+    const actualLabel = latest?.sgpaProvisional ? "Estimated" : "Official";
     return `<section class="leave rs-card rs-diff" aria-label="Your call versus CUIMS">
       <div class="section-head">
         <span class="section-label">Your call vs. CUIMS</span>
@@ -263,7 +328,7 @@
       ${diff.predictedSgpa != null ? `<div class="rs-diff-nums">
         <div><span>Predicted</span><strong>${esc(gpa(diff.predictedSgpa))}</strong></div>
         <span class="rs-diff-arrow" aria-hidden="true">→</span>
-        <div><span>Official</span><strong>${esc(gpa(diff.actualSgpa))}</strong></div>
+        <div><span>${actualLabel}</span><strong>${esc(gpa(diff.actualSgpa))}</strong></div>
       </div>` : ""}
       ${parts.length ? `<p class="rs-diff-summary">${esc(parts.join(" · "))}</p>` : ""}
       ${surprise}
@@ -292,16 +357,22 @@
 
   function slipCard(latest, mode) {
     const active = ["full", "summary", "cleared"].includes(mode) ? mode : "full";
-    const toggles = SLIP_MODES.map(([id, label]) =>
-      `<button type="button" role="radio" data-slip-mode="${id}" aria-checked="${id === active}">${esc(label)}</button>`,
-    ).join("");
+    const toggles = SLIP_MODES.map(([id, text]) => {
+      const label = id === "cleared" && !latest.allPassed ? "Status only" : text;
+      return `<button type="button" role="radio" data-slip-mode="${id}" aria-checked="${id === active}">${esc(label)}</button>`;
+    }).join("");
+    const tag = semTag(latest.sem);
+    const label = semLabel(latest.sem);
+    const prov = latest.provisional ? " · provisional" : "";
     const preview = active === "full"
-      ? `Sem ${latest.sem} · ${gpa(latest.sgpa)} SGPA · ${gpa(latest.cgpa)} CGPA · ${plural(latest.courses.length, "grade")}`
+      ? `${tag} · ${gpa(latest.sgpa)} SGPA · ${gpa(latest.cgpa)} CGPA · ${plural(latest.courses.length, "grade")}${prov}`
       : active === "summary"
-        ? `Sem ${latest.sem} · ${gpa(latest.sgpa)} SGPA · ${gpa(latest.cgpa)} CGPA · subjects hidden`
+        ? `${tag} · ${gpa(latest.sgpa)} SGPA · ${gpa(latest.cgpa)} CGPA · subjects hidden${prov}`
         : latest.allPassed
-          ? `Semester ${latest.sem} · All cleared · no grades or numbers shown`
-          : `Semester ${latest.sem} complete · no grades or numbers shown`;
+          ? `${label} · All cleared · no grades or numbers shown`
+          : latest.partial
+            ? `${label} · Grades posting · no grades or numbers shown`
+            : `${label} complete · no grades or numbers shown`;
     return `<section class="leave rs-card rs-slip" aria-label="Shareable result slip">
       <div class="section-head">
         <span class="section-label">Shareable result slip</span>
@@ -318,22 +389,29 @@
 
   function earlierSemestersCard(result, latestSem) {
     const earlier = (result?.semesters || [])
-      .filter((sem) => sem.sem !== latestSem && (sem.courses?.length || 0) > 0)
+      .filter((sem) => (sem.sem != null && latestSem != null ? sem.sem < latestSem : sem.sem !== latestSem) && (sem.courses?.length || 0) > 0)
       .sort((a, b) => (b.sem ?? 0) - (a.sem ?? 0));
     if (!earlier.length) return "";
     const blocks = earlier
       .map((sem) => {
+        const gradedCr = M().gradedCredits?.(sem.courses) || 0;
+        const pts = (sem.courses || []).reduce((sum, c) => {
+          const p = M().gradePoints?.(c.grade);
+          return p != null && c.credits > 0 ? sum + p * c.credits : sum;
+        }, 0);
+        const validSgpa = M().validOfficialGpa ? M().validOfficialGpa(sem.sgpa, pts, gradedCr) : sem.sgpa;
+        const semSgpa = validSgpa ?? (gradedCr > 0 ? pts / gradedCr : null);
         const list = sem.courses
           .map((course) => `<li class="rs-course-row">
             <div class="rs-course-info">
               <strong class="rs-course-title">${esc(course.title)}</strong>
-              <span class="rs-course-meta">${esc(course.code)}${course.credits ? ` · ${esc(M().round2(course.credits))} cr` : ""}</span>
+              <span class="rs-course-meta">${esc(course.code)}${course.credits > 0 ? ` · ${esc(M().round2(course.credits))} cr` : ""}</span>
             </div>
-            <span class="rs-grade is-${esc(M().gradeBand(course.grade))}">${esc(course.grade)}</span>
+            <span class="rs-grade is-${esc(M().gradeBand(course.grade))}">${esc(gradeLabel(course.grade))}</span>
           </li>`)
           .join("");
         return `<div class="rs-old-sem">
-          <div class="rs-old-head"><strong>Semester ${esc(String(sem.sem))}</strong><span>SGPA ${esc(gpa(sem.sgpa))}</span></div>
+          <div class="rs-old-head"><strong>${esc(semLabel(sem.sem))}</strong><span>SGPA ${esc(gpa(semSgpa))}</span></div>
           <ul class="rs-course-list">${list}</ul>
         </div>`;
       })
@@ -362,18 +440,17 @@
       if (reveal.unsealingSem === latest.sem) return `${watch}${unsealingView(latest, reveal)}`;
       return `${watch}${sealedEnvelope(latest)}`;
     }
-    const calcSource = state.calc?.rows?.some((row) => M().gradePoints(row?.grade) != null)
-      ? state.calc
-      : reveal.archivedPredictions[latest.sem] || null;
-    const diff = calcSource ? M().comparePrediction(calcSource, latest) : null;
-    const activeCalcMatches = Boolean(state.calc?.rows?.length && M().comparePrediction(state.calc, latest));
+    const activeDiff = state.calc?.rows?.length ? M().comparePrediction(state.calc, latest) : null;
+    const archived = latest.sem != null ? reveal.archivedPredictions[latest.sem] : null;
+    const diff = activeDiff || (archived ? M().comparePrediction(archived, latest) : null);
+    const activeCalcMatches = Boolean(activeDiff);
     const decoded = M().internalsDecoder(state.marksSaved, latest, {
       includeSkills: state.includeSkills !== false,
       plans: state.plans || null,
     });
     return `${watch}
       ${resultHero(latest)}
-      ${predictionCard(diff, activeCalcMatches)}
+      ${predictionCard(diff, activeCalcMatches, latest)}
       ${coursesCard(latest)}
       ${decoderCard(decoded)}
       ${slipCard(latest, reveal.slipMode)}
@@ -388,18 +465,35 @@
   function slipPayload(latest, mode = "full") {
     if (!latest) return null;
     const kind = ["full", "summary", "cleared"].includes(mode) ? mode : "full";
+    const hasSem = latest.sem != null && latest.sem !== "";
     const base = {
       mode: kind,
-      kicker: "OFFICIAL RESULT SLIP",
-      semester: `SEMESTER ${latest.sem}`,
+      kicker: latest.provisional ? "PROVISIONAL RESULT SLIP" : "OFFICIAL RESULT SLIP",
+      semester: hasSem ? `SEMESTER ${latest.sem}` : "LATEST SEMESTER",
       allPassed: latest.allPassed,
+      provisional: Boolean(latest.provisional),
       credits: `${M().round2(latest.credits)} CREDITS`,
     };
     if (kind === "cleared") {
+      const posted = latest.courses.length - (latest.pendingCount || 0);
       return {
         ...base,
-        headline: latest.allPassed ? "ALL CLEARED" : `SEMESTER ${latest.sem} COMPLETE`,
-        subtitle: latest.allPassed ? `Every course in Semester ${latest.sem} passed.` : `Semester ${latest.sem} result recorded.`,
+        headline: latest.allPassed
+          ? "ALL CLEARED"
+          : latest.partial
+            ? "GRADES POSTING"
+            : hasSem
+              ? `SEMESTER ${latest.sem} COMPLETE`
+              : "RESULT RECORDED",
+        subtitle: latest.allPassed
+          ? hasSem
+            ? `Every course in Semester ${latest.sem} passed.`
+            : "Every course passed."
+          : latest.partial
+            ? `${posted} of ${latest.courses.length} courses graded so far.`
+            : hasSem
+              ? `Semester ${latest.sem} result recorded.`
+              : "Result recorded.",
         sgpa: null,
         cgpa: null,
         cgpaDelta: null,
@@ -409,7 +503,8 @@
     const summary = {
       ...base,
       headline: gpa(latest.sgpa),
-      subtitle: "SEMESTER GPA",
+      subtitle: latest.sgpaProvisional ? "ESTIMATED SEMESTER GPA" : "SEMESTER GPA",
+      cgpaLabel: latest.cgpaProvisional ? "ESTIMATED CUMULATIVE GPA" : "CUMULATIVE GPA",
       sgpa: gpa(latest.sgpa),
       cgpa: gpa(latest.cgpa),
       cgpaDelta: latest.cgpaDelta != null ? deltaText(latest.cgpaDelta) : null,
@@ -420,8 +515,8 @@
       ...summary,
       courses: latest.courses.map((course) => ({
         title: course.title,
-        credits: `${M().round2(course.credits)} CR`,
-        grade: course.grade,
+        credits: course.credits > 0 ? `${M().round2(course.credits)} CR` : "—",
+        grade: gradeLabel(course.grade),
         band: M().gradeBand(course.grade),
       })),
     };
@@ -470,6 +565,7 @@
     const fg = isAlpine ? "#182436" : colours.paper;
     const muted = isAlpine ? "#5b6575" : colours.muted;
     const accent = isAlpine ? "#c81d25" : isNutcracker ? "#e8c26a" : colours.accent;
+    const bad = isAlpine ? "#b8292f" : colours.bad;
     const rule = isAlpine ? "rgba(24,36,54,0.16)" : colours.line;
 
     // Background + subtle monogram watermark.
@@ -480,7 +576,7 @@
     if (isAlpine) {
       ctx.fillStyle = "#c81d25";
       ctx.fillRect(0, 0, SLIP_W, 18);
-      ctx.fillStyle = "#1d3557";
+      ctx.fillStyle = "#193829";
       ctx.fillRect(0, 18, SLIP_W, 8);
       ctx.strokeStyle = rule;
       ctx.lineWidth = 3;
@@ -524,11 +620,16 @@
 
     if (payload.mode === "cleared") {
       ctx.fillStyle = accent;
-      ctx.font = `800 128px ${SANS}`;
-      ctx.fillText(payload.headline, 92, 760);
+      let headSize = 128;
+      ctx.font = `800 ${headSize}px ${SANS}`;
+      while (headSize > 64 && ctx.measureText(payload.headline).width > SLIP_W - 192) {
+        headSize -= 8;
+        ctx.font = `800 ${headSize}px ${SANS}`;
+      }
+      ctx.fillText(fitText(ctx, payload.headline, SLIP_W - 192), 92, 760);
       ctx.fillStyle = fg;
       ctx.font = `600 48px ${SANS}`;
-      ctx.fillText(payload.subtitle, 96, 860);
+      ctx.fillText(fitText(ctx, payload.subtitle, SLIP_W - 192), 96, 860);
       ctx.fillStyle = rule;
       ctx.fillRect(96, 940, 220, 6);
       ctx.fillStyle = muted;
@@ -541,14 +642,14 @@
       ctx.fillText(payload.sgpa, 86, 560);
       ctx.fillStyle = accent;
       ctx.font = `800 34px ${SANS}`;
-      ctx.fillText("SEMESTER GPA", 96, 622);
+      ctx.fillText(payload.subtitle, 96, 622);
 
       // CGPA strip beside/below.
       ctx.fillStyle = rule;
       ctx.fillRect(96, 678, SLIP_W - 192, 2);
       ctx.fillStyle = muted;
       ctx.font = `700 30px ${SANS}`;
-      ctx.fillText("CUMULATIVE GPA", 96, 748);
+      ctx.fillText(payload.cgpaLabel || "CUMULATIVE GPA", 96, 748);
       ctx.fillStyle = fg;
       ctx.font = `800 92px ${SANS}`;
       ctx.fillText(payload.cgpa, 96, 846);
@@ -562,8 +663,8 @@
       if (payload.courses.length) {
         ctx.fillStyle = rule;
         ctx.fillRect(96, 904, SLIP_W - 192, 2);
-        const list = payload.courses.slice(0, 10);
-        const rowH = list.length > 7 ? 74 : 88;
+        const list = payload.courses.length > 10 ? payload.courses.slice(0, 9) : payload.courses;
+        const rowH = list.length >= 10 ? 72 : list.length > 7 ? 74 : 88;
         let y = 986;
         for (const course of list) {
           const longGrade = course.grade.length > 2;
@@ -571,7 +672,7 @@
           const gradeW = Math.max(76, ctx.measureText(course.grade).width);
           const creditRight = SLIP_W - 96 - gradeW - 28;
           ctx.textAlign = "right";
-          ctx.fillStyle = course.band === "good" ? accent : course.band === "bad" ? colours.bad : fg;
+          ctx.fillStyle = course.band === "good" ? accent : course.band === "bad" ? bad : fg;
           ctx.fillText(course.grade, SLIP_W - 96, y);
           ctx.fillStyle = muted;
           ctx.font = `600 26px ${MONO}`;
@@ -584,10 +685,11 @@
           y += rowH;
         }
         if (payload.courses.length > list.length) {
+          const extra = payload.courses.length - list.length;
           ctx.textAlign = "left";
           ctx.fillStyle = muted;
           ctx.font = `600 28px ${SANS}`;
-          ctx.fillText(`+${payload.courses.length - list.length} more courses`, 96, y + 8);
+          ctx.fillText(`+${extra} more ${extra === 1 ? "course" : "courses"}`, 96, y + 8);
         }
       } else {
         ctx.fillStyle = muted;
@@ -612,6 +714,9 @@
   }
 
   api.normalizeReveal = normalizeReveal;
+  api.courseRevealKey = courseRevealKey;
+  api.isCourseRevealed = isCourseRevealed;
+  api.slipFilename = slipFilename;
   api.hasUnsealed = hasUnsealed;
   api.renderSealedNotice = renderSealedNotice;
   api.renderWatch = renderWatch;

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fakeCuims, memoryStorage, TIMETABLE_HTML, dutyLeavePage, medicalLeavePage, EMPTY_MENU_PAGE } from "./fake-cuims.mjs";
 import { contentSource } from "./content-source.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-client.js", "attendance-daemon.js", "attendance-view.js"];
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "marks-model.js", "attendance-client.js", "attendance-daemon.js", "attendance-view.js"];
 
 function load() {
   const context = vm.createContext({ URL, URLSearchParams, Headers, AbortSignal, TextEncoder, Intl, Date, Math, JSON, console, setTimeout });
@@ -1745,4 +1745,74 @@ test("the redesigned Duty Leave page: history is read from its External tab, one
   const old = A.createRequest({ fetchImpl: async (target, options = {}) => (calls.push(options.method || "GET"), { url: target, status: 200, text: async () => external }) });
   assert.equal((await A.readLeavePage(old, "dl")).length, 1);
   assert.equal(calls.length, 1);
+});
+
+test("report-only daemon.refresh() stays within <= 7 storage.set calls (no write storm)", async () => {
+  const server = fakeCuims({ signedIn: true });
+  const storage = saved({
+    attendanceMeta: { ...META, at: MONDAY_11 },
+    attendanceTimetable: freshTimetable(MONDAY_11),
+    attendanceLeaves: leavesRead(MONDAY_11),
+    attendanceHistory: {
+      v: 1,
+      subjects: {
+        "24CSP305": { attended: 26, delivered: 32, at: MONDAY_11, marks: [] },
+        "24CST302": { attended: 11, delivered: 12, at: MONDAY_11, marks: [] },
+        "24TDT312": { attended: 16, delivered: 16, at: MONDAY_11, marks: [] },
+      },
+    },
+  });
+  let setCalls = 0;
+  const origSet = storage.set.bind(storage);
+  storage.set = async (values) => {
+    setCalls += 1;
+    return origSet(values);
+  };
+  const bg = daemon(server, storage);
+  const res = await bg.refresh("manual");
+  assert.equal(res.error, undefined, res.error);
+  assert.ok(setCalls <= 7, `report-only refresh wrote to storage ${setCalls} times (expected <= 7)`);
+});
+
+test("saveResult never wipes saved semesters on an empty Result grid", async () => {
+  const existing = {
+    cgpa: 8.28,
+    savedAt: MONDAY_11 - 60_000,
+    semesters: [{ sem: 2, sgpa: 8.78, courses: [{ code: "24CSH-103", title: "DS", credits: 4, grade: "B+" }] }],
+  };
+  const emptyResultPage = '<div id="uims_sidebar"><ul id="menu-content"><li><a href="StudentHome.aspx">Home</a></li></ul></div><select id="ContentPlaceHolder1_wucResult1_ddlResultType"><option selected value="Final">Final</option></select><table id="ContentPlaceHolder1_wucResult1_dlResult"></table>';
+  const storage = saved({
+    attendanceMeta: { ...META, at: MONDAY_11 },
+    attendanceTimetable: freshTimetable(MONDAY_11),
+    attendanceLeaves: leavesRead(MONDAY_11),
+    attendanceResult: existing,
+    resultWantedAt: MONDAY_11,
+  });
+  const server = fakeCuims({ signedIn: true, pages: { "/result.aspx": emptyResultPage } });
+  const bg = daemon(server, storage);
+  await bg.ingestResultPage(emptyResultPage);
+  assert.equal(storage.data.attendanceResult.cgpa, 8.28);
+  assert.equal(storage.data.attendanceResult.semesters.length, 1);
+
+  await bg.refresh("manual");
+  assert.equal(storage.data.attendanceResult.cgpa, 8.28, "background read of empty grid preserves saved CGPA");
+  assert.equal(storage.data.attendanceResult.semesters.length, 1, "background read of empty grid preserves saved semesters");
+  assert.ok(storage.data.attendanceResult.triedAt >= MONDAY_11);
+});
+
+test("STUDENT_KEYS clears timeCapsule, attendancePlan, forecastEnd and loginGuard when student UID changes", async () => {
+  const storage = saved({
+    uid: "24BCS99999",
+    attendanceOwner: "24BCS00000",
+    timeCapsule: { v: 1, note: "old note", sealedOn: "2026-09-01", opensOn: "2026-11-13" },
+    attendancePlan: { keys: ["2026-10-12|24CST302@570"] },
+    forecastEnd: "2026-11-20",
+    loginGuard: { failures: [{ at: MONDAY_11, by: "page" }], lockoutUntil: 0, rejectedUid: "24BCS00000" },
+  });
+  await daemon(fakeCuims({ signedIn: true }), storage).checkStudent();
+  assert.equal(storage.data.attendanceOwner, "24BCS99999");
+  assert.equal(storage.data.timeCapsule, null);
+  assert.equal(storage.data.attendancePlan, null);
+  assert.equal(storage.data.forecastEnd, null);
+  assert.equal(storage.data.loginGuard, null);
 });

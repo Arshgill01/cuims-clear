@@ -70,20 +70,20 @@
   const fromExtensionPage = (sender) => sender?.id === chrome.runtime.id && String(sender.url || "").startsWith(chrome.runtime.getURL(""));
   const fromLmsTab = (sender) => /^https:\/\/lms\.cuchd\.in\//i.test(String(sender?.url || sender?.tab?.url || "")) && (!sender?.id || sender.id === chrome.runtime.id);
 
+  // A background stopped mid-read left `working` behind.
+  const settled = load().then((saved) => (saved.working ? save({ working: false }) : null)).catch(() => {});
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "cuims-clear:deadlines-refresh" && fromExtensionPage(sender)) {
-      const work = () => once(() => read());
+      const work = () => settled.then(() => once(() => read()));
       (root.cuimsKeepAwake ? root.cuimsKeepAwake(work) : work()).then(sendResponse).catch((error) => sendResponse({ state: "error", error: String(error?.message || error) }));
       return true;
     }
     if (message?.type === "cuims-clear:lms-sesskey" && fromLmsTab(sender) && /^[A-Za-z0-9]{6,}$/.test(String(message.sesskey || ""))) {
-      const work = () => once(() => read({ sesskey: String(message.sesskey), gap: TAB_GAP_MS }));
+      const work = () => settled.then(() => once(() => read({ sesskey: String(message.sesskey), gap: TAB_GAP_MS })));
       (root.cuimsKeepAwake ? root.cuimsKeepAwake(work) : work()).catch(() => {});
     }
   });
-
-  // A background stopped mid-read left `working` behind.
-  load().then((saved) => (saved.working ? save({ working: false }) : null)).catch(() => {});
 
   root.CuimsDeadlinesBg = { read, callService, signedOutPage };
 })(globalThis);

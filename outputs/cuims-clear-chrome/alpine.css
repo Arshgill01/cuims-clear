@@ -2,21 +2,22 @@
    A 1920s Swiss winter railway poster and alpine ski-lift ticket office:
    - paper: warm chamois lithograph stock with fine cotton grain;
    - frame: Glacier Prussian Blue rail edged in Bernina crimson and cream,
-     with notched ski-pass stubs for each tab;
+     with notched ski-pass stubs and drifting ivory snow;
    - hero: deep Alpine spruce with three-tone Matterhorn ridges, drifting
-     alpine snow flurries and a crimson Bernina cable car gliding cleanly
-     above the chart;
+     alpine snow flurries and a crimson Bernina cable car gliding along its
+     wire;
    - cards & gauges: crisp railway tickets with altitude-ruler meters.
    Everything is scoped to html[data-signature="alpine"] (themes.js sets it),
    except the picker's own preview card. */
 
 html[data-signature="alpine"] {
   --a-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Courier New", monospace;
-  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --a-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .25 0 0 0 0 .2 0 0 0 0 .12 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --a-stub: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='27' viewBox='0 0 40 27'%3E%3Cpath d='M4 1 H36 Q39 1 39 4 V9.5 A4 4 0 0 0 39 17.5 V23 Q39 26 36 26 H4 Q1 26 1 23 V17.5 A4 4 0 0 0 1 9.5 V4 Q1 1 4 1 Z' fill='%2320384b' stroke='%2399bcd4' stroke-opacity='.28' stroke-width='1'/%3E%3C/svg%3E");
   --a-stub-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='27' viewBox='0 0 40 27'%3E%3Cpath d='M4 1 H36 Q39 1 39 4 V9.5 A4 4 0 0 0 39 17.5 V23 Q39 26 36 26 H4 Q1 26 1 23 V17.5 A4 4 0 0 0 1 9.5 V4 Q1 1 4 1 Z' fill='%23b8292f' stroke='%23f7f1e3' stroke-width='1.15'/%3E%3Ccircle cx='20' cy='3.6' r='1.3' fill='%23f7f1e3'/%3E%3C/svg%3E");
-  --a-peaks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='200' viewBox='0 0 340 200' preserveAspectRatio='xMaxYMax slice'%3E%3Cpath d='M168 200 L228 118 L254 148 L296 92 L340 154 L340 200 Z' fill='%231d4433' opacity='.72'/%3E%3Cpath d='M296 92 L316 154 L298 144 L286 160 L276 136 Z' fill='%23ece3d0' opacity='.20'/%3E%3Cpath d='M228 118 L244 150 L229 142 L218 156 Z' fill='%23ece3d0' opacity='.14'/%3E%3Cline x1='154' y1='68' x2='262' y2='26' stroke='%23ece3d0' stroke-opacity='.28' stroke-width='.85'/%3E%3C/svg%3E");
-  --a-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='140' viewBox='0 0 160 140'%3E%3Cg fill='%23f7f1e3'%3E%3Ccircle cx='22' cy='18' r='1.2' opacity='.58'/%3E%3Ccircle cx='68' cy='42' r='.95' opacity='.42'/%3E%3Ccircle cx='124' cy='20' r='1.3' opacity='.62'/%3E%3Ccircle cx='148' cy='64' r='1' opacity='.46'/%3E%3Ccircle cx='44' cy='96' r='1.1' opacity='.48'/%3E%3Ccircle cx='98' cy='108' r='.9' opacity='.4'/%3E%3C/g%3E%3C/svg%3E");
+  --a-peaks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='280' height='150' viewBox='0 0 280 150' preserveAspectRatio='xMaxYMax meet'%3E%3Cpath d='M92 150 L156 72 L184 102 L228 48 L280 112 L280 150 Z' fill='%231d4433' opacity='.74'/%3E%3Cpath d='M228 48 L249 112 L231 101 L218 118 L207 93 Z' fill='%23ece3d0' opacity='.20'/%3E%3Cpath d='M156 72 L173 105 L157 96 L146 111 Z' fill='%23ece3d0' opacity='.14'/%3E%3C/svg%3E");
+  --a-cable: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='22' viewBox='0 0 72 22'%3E%3Cline x1='2' y1='19' x2='70' y2='2' stroke='%23ece3d0' stroke-opacity='.34' stroke-width='.9'/%3E%3C/svg%3E");
+  --a-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='%23f7f1e3'%3E%3Ccircle cx='18' cy='16' r='1.6' opacity='.78'/%3E%3Ccircle cx='54' cy='38' r='1.1' opacity='.62'/%3E%3Ccircle cx='96' cy='14' r='1.9' opacity='.82'/%3E%3Ccircle cx='138' cy='30' r='1.2' opacity='.66'/%3E%3Ccircle cx='34' cy='72' r='1' opacity='.56'/%3E%3Ccircle cx='78' cy='64' r='1.5' opacity='.74'/%3E%3Ccircle cx='122' cy='78' r='1.8' opacity='.8'/%3E%3Ccircle cx='152' cy='58' r='1.1' opacity='.58'/%3E%3Ccircle cx='14' cy='116' r='1.4' opacity='.7'/%3E%3Ccircle cx='62' cy='108' r='2' opacity='.82'/%3E%3Ccircle cx='106' cy='124' r='1.2' opacity='.64'/%3E%3Ccircle cx='144' cy='142' r='1.5' opacity='.72'/%3E%3C/g%3E%3C/svg%3E");
   --a-gondola: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cline x1='7' y1='0' x2='7' y2='5' stroke='%23ece3d0' stroke-width='.9'/%3E%3Crect x='2' y='5' width='10' height='7' rx='1.5' fill='%23c9363c' stroke='%23f7f1e3' stroke-width='.8'/%3E%3C/svg%3E");
 }
 
@@ -28,15 +29,35 @@ html[data-signature="alpine"] body::after {
   z-index: 60;
   pointer-events: none;
   background-image: var(--a-grain);
-  mix-blend-mode: multiply;
 }
 
 /* ---- Glacier Prussian Blue railway poster rail ---- */
 
 html[data-signature="alpine"] .rail {
+  position: relative;
+  overflow: hidden;
+  contain: layout paint;
   border-right: 0;
   background: linear-gradient(180deg, #1b3142 0%, #142533 100%);
   box-shadow: inset -3px 0 0 #b8292f, inset -5px 0 0 #f7f1e3;
+}
+
+html[data-signature="alpine"] .rail > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-signature="alpine"] .rail::before {
+  content: "";
+  position: absolute;
+  top: -160px;
+  right: -160px;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: var(--a-snow) 0 0 / 160px 160px repeat;
+  opacity: 0.48;
+  pointer-events: none;
 }
 
 html[data-signature="alpine"] .rail-tabs {
@@ -138,8 +159,11 @@ html[data-signature="alpine"] .lms-open-link {
 
 /* ---- Perforated alpine tickets & altitude gauges ---- */
 
-html[data-signature="alpine"] :is(.overall, .course, .fc-card, .leave, .summary, .club-card, .gpa-teaser, .goal) {
+html[data-signature="alpine"] :is(.overall, .course, .fc-card, .fc-subject, .leave, .summary, .club-card:not(.receipt-card):not(.wrapped-card), .gpa-teaser, .goal, .due-item, .rs-envelope, .mk-skills, .rs-shield, .rs-notice, .access-banner, .update-banner) {
   border-radius: 4px;
+}
+
+html[data-signature="alpine"] :is(.overall, .course, .fc-card, .fc-subject, .leave, .summary, .club-card:not(.receipt-card):not(.wrapped-card), .gpa-teaser, .goal, .due-item:not(.is-late), .rs-envelope, .mk-skills):not(.tone-tight):not(.tone-low) {
   border-color: #c2b396;
   box-shadow: 0 1px 0 rgb(28 40 51 / 8%);
 }
@@ -180,8 +204,9 @@ html[data-signature="alpine"] .fc-hero {
   background:
     radial-gradient(48% 42% at 88% 22%, rgb(18 42 31 / 72%), transparent 72%),
     radial-gradient(28% 36% at 92% 62%, rgb(18 42 31 / 68%), transparent 75%),
+    var(--a-cable) right 116px top 18px / 72px 22px no-repeat,
     var(--a-peaks) right bottom / 100% 100% no-repeat,
-    linear-gradient(160deg, #1b3d2d 0%, #122a1f 100%);
+    linear-gradient(160deg, #193829 0%, #11261c 100%);
   box-shadow: inset 0 0 0 2px rgb(236 227 208 / 28%), 0 4px 12px rgb(28 40 51 / 18%);
 }
 
@@ -194,23 +219,24 @@ html[data-signature="alpine"] .fc-hero > * {
 html[data-signature="alpine"] .fc-hero::before {
   content: "";
   position: absolute;
-  inset: -140px;
-  top: -140px;
-  right: -140px;
+  top: -160px;
+  right: -160px;
+  bottom: 0;
+  left: 0;
   z-index: 1;
-  background-image: var(--a-snow);
+  background: var(--a-snow) 0 0 / 160px 160px repeat;
   color: transparent;
   font-size: 0;
-  opacity: 0.78;
+  opacity: 0.72;
   pointer-events: none;
 }
 
-/* Bernina crimson cable car hanging cleanly in the upper sky gap. */
+/* Bernina crimson cable car hanging cleanly on the fixed upper-right wire. */
 html[data-signature="alpine"] .fc-hero::after {
   content: "";
   position: absolute;
-  top: 47px;
-  right: 120px;
+  top: 32px;
+  right: 161px;
   z-index: 1;
   width: 14px;
   height: 14px;
@@ -218,38 +244,63 @@ html[data-signature="alpine"] .fc-hero::after {
   pointer-events: none;
 }
 
-/* On compact hero cards (Marks & GPA) without a chart, tuck the gondola up. */
-html[data-signature="alpine"] :is(.mk-hero, .gpa-hero)::after {
-  top: 22px;
-  right: 132px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  html[data-signature="alpine"] .fc-hero::before {
-    animation: a-snow 15s linear infinite;
+@media (max-width: 390px) {
+  html[data-signature="alpine"] .fc-hero {
+    background:
+      radial-gradient(48% 42% at 88% 22%, rgb(18 42 31 / 72%), transparent 72%),
+      radial-gradient(28% 36% at 92% 62%, rgb(18 42 31 / 68%), transparent 75%),
+      var(--a-peaks) right bottom / 100% 100% no-repeat,
+      linear-gradient(160deg, #193829 0%, #11261c 100%);
   }
 
   html[data-signature="alpine"] .fc-hero::after {
-    animation: a-gondola 14s ease-in-out infinite alternate;
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-signature="alpine"]:not([data-motion="off"]) .rail::before {
+    animation: a-snow 16s linear infinite;
   }
 
-  html[data-signature="alpine"] .fc-hero:not(.gpa-hero) .fc-big {
+  html[data-signature="alpine"]:not([data-motion="off"]) .fc-hero::before {
+    animation: a-snow 14s linear infinite;
+  }
+
+  html[data-signature="alpine"]:not([data-motion="off"]) .fc-hero::after {
+    animation: a-gondola 12s ease-in-out infinite alternate;
+  }
+
+  html[data-signature="alpine"]:not([data-motion="off"]) .fc-hero:not(.gpa-hero) .fc-big {
     animation: a-reveal 420ms cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  }
+
+  .theme-card[data-signature="alpine"]:is(:hover, [aria-checked="true"]) .theme-preview::before {
+    animation: a-card-shimmer 2.8s ease-in-out infinite alternate;
+  }
+
+  html[data-signature="alpine"][data-motion="off"] .theme-card[data-signature="alpine"] .theme-preview::before {
+    animation: none;
   }
 
   @keyframes a-snow {
     from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(-26px, 140px, 0); }
+    to { transform: translate3d(-160px, 160px, 0); }
   }
 
   @keyframes a-gondola {
-    from { transform: translate3d(-12px, 4.5px, 0); }
-    to { transform: translate3d(14px, -5.2px, 0); }
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(28px, -7px, 0); }
   }
 
   @keyframes a-reveal {
-    from { opacity: 0.35; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0.35; transform: translate3d(0, 4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
+  }
+
+  @keyframes a-card-shimmer {
+    from { opacity: 0.3; }
+    to { opacity: 0.85; }
   }
 }
 
@@ -262,6 +313,16 @@ html[data-signature="alpine"] :is(.mk-hero, .gpa-hero)::after {
   border-left: 4px solid #1b3142;
   padding-top: 7px;
   box-shadow: inset 0 0 0 1px #c2b396;
+}
+
+.theme-card[data-signature="alpine"] .theme-preview::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='48' viewBox='0 0 64 48'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='10' cy='10' r='1.2' opacity='.7'/%3E%3Ccircle cx='34' cy='14' r='1' opacity='.55'/%3E%3Ccircle cx='54' cy='8' r='1.3' opacity='.75'/%3E%3Ccircle cx='22' cy='32' r='1.1' opacity='.6'/%3E%3Ccircle cx='46' cy='34' r='1.2' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") center / 64px 48px repeat;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .theme-card[data-signature="alpine"] .theme-preview-mark {

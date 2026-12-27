@@ -15,7 +15,7 @@
 
   function parseCourse(title, href) {
     const url = courseUrl(href);
-    const original = title.replace(/\s+/g, " ").trim();
+    const original = String(title ?? "").replace(/\s+/g, " ").trim();
     if (!url || !original) return null;
     const [prefix, ...parts] = original.split(/\s*::\s*/);
     const code = prefix.match(/(?:^|_)(\d{2}[A-Z]{2,5}-\d{3})(?=_|$)/i)?.[1].toUpperCase();

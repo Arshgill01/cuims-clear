@@ -35,6 +35,7 @@ const LOCKOUT_COOLDOWN_MS = 20 * 60 * 1000;
 const LOGIN_FAILURE_KEY = "cuimsClear.loginFailures";
 const LOCKOUT_UNTIL_KEY = "cuimsClear.lockoutUntil";
 const LAST_SUBMIT_AT_KEY = "cuimsClear.lastAutoSubmitAt";
+const LAST_GUARDED_SUBMIT_KEY = "cuimsClear.lastGuardedSubmitAt";
 // A run of failures that is this old is treated as a new session and cleared, so
 // yesterday's misfires never silently disable today's auto-submit. Well under
 // CUIMS's own lockout window, which only cares about rapid consecutive failures.
@@ -62,6 +63,9 @@ const LOGIN_ERROR_PATTERNS = [
   /captcha\s+(code\s+)?(is\s+)?(invalid|incorrect|wrong|mismatch)/i,
   /user\s*id\s+or\s+password/i,
 ];
+
+const BAD_CAPTCHA_RE = /invalid\s+captcha|captcha\s+(code\s+)?(is\s+)?(invalid|incorrect|wrong|mismatch)|wrong\s+captcha/i;
+const BAD_PASSWORD_RE = /invalid\s+(user(\s*id)?|uid|password|credentials)|incorrect\s+(user(\s*id)?|uid|password|credentials)|user\s*id\s+or\s+password|wrong\s+(password|uid|user)/i;
 
 const SERVER_ERROR_PATTERNS = [
   /service\s+(is\s+)?temporarily\s+unavailable/i,
@@ -302,6 +306,7 @@ function readFailureState(now = Date.now()) {
     if (lastSubmit > 0 && now - lastSubmit > FAILURE_STALE_MS) {
       store.removeItem(LOGIN_FAILURE_KEY);
       store.removeItem(LAST_SUBMIT_AT_KEY);
+      store.removeItem(LAST_GUARDED_SUBMIT_KEY);
       failures = 0;
     }
   }
@@ -367,6 +372,7 @@ function releaseRecentAutoSubmit(now = Date.now()) {
   if (lastSubmit <= 0 || now - lastSubmit >= 20_000 || state.failures <= 0) return state;
   store.setItem(LOGIN_FAILURE_KEY, String(state.failures - 1));
   store.removeItem(LAST_SUBMIT_AT_KEY);
+  store.removeItem(LAST_GUARDED_SUBMIT_KEY);
   return readFailureState(now);
 }
 
@@ -375,10 +381,11 @@ function resetFailureState() {
   store.removeItem(LOGIN_FAILURE_KEY);
   store.removeItem(LOCKOUT_UNTIL_KEY);
   store.removeItem(LAST_SUBMIT_AT_KEY);
+  store.removeItem(LAST_GUARDED_SUBMIT_KEY);
   lastErrorFingerprint = "";
   const guard = sharedLogin.loginGuard;
-  if (guard && (sharedFailures().length || Number(guard.lockoutUntil || 0) > 0)) {
-    writeSharedGuard((current) => ({ ...current, failures: [], lockoutUntil: 0 }));
+  if (guard && (sharedFailures().length || Number(guard.lockoutUntil || 0) > 0 || guard.rejectedUid)) {
+    writeSharedGuard((current) => ({ ...current, failures: [], lockoutUntil: 0, rejectedUid: "" }));
   }
 }
 
@@ -404,6 +411,11 @@ function mayAutoSubmitSolution(solution) {
   return CAPTCHA_RE.test(String(solution.text || ""));
 }
 
+function hasRecentAutoSubmit(now = Date.now()) {
+  const lastSubmit = Number(failureStore().getItem(LAST_SUBMIT_AT_KEY) || 0);
+  return lastSubmit > 0 && now - lastSubmit < 20_000;
+}
+
 function loginPageHaystack() {
   const nodes = document.querySelectorAll(
     "#lblMessage, #lblError, #lblErrorMessage, .error, .errormessage, .validation-summary-errors, [id*='error' i], [id*='message' i], [class*='error' i], [class*='alert' i]",
@@ -414,7 +426,10 @@ function loginPageHaystack() {
     if (text) chunks.push(text);
   }
   if (chunks.length === 0 && document.body) {
-    chunks.push((document.body.innerText || document.body.textContent || "").slice(0, 4000));
+    const bodyText = isLoginPath() || hasLoginControls()
+      ? document.body.innerText || document.body.textContent || ""
+      : document.body.textContent || "";
+    chunks.push(bodyText.slice(0, 4000));
   }
   return chunks.join("\n");
 }
@@ -534,7 +549,7 @@ function bindCaptchaReload(captchaImage) {
 
 function prepareLogin() {
   if (!shouldRunLoginAutomation()) {
-    scanPortalFailureSignals();
+    scanPortalFailureSignals(false);
     return;
   }
 
@@ -571,7 +586,7 @@ function prepareLogin() {
   );
   const captchaImage = document.querySelector("#imgCaptcha, img[src*='GenerateCaptcha' i]");
 
-  scanPortalFailureSignals();
+  scanPortalFailureSignals(true);
 
   // Stay quiet on the happy path — status only appears after real failures
   // (portal reject / lockout) or when a submit is actually blocked.
@@ -588,7 +603,8 @@ function prepareLogin() {
   prepareCaptchaStep(passwordField);
 }
 
-function scanPortalFailureSignals() {
+function scanPortalFailureSignals(controlsPresent) {
+  if (!isLoginPath() && !hasRecentAutoSubmit() && !(controlsPresent ?? hasLoginControls())) return;
   const detected = detectPortalFailure();
   if (!detected) return;
 
@@ -598,7 +614,9 @@ function scanPortalFailureSignals() {
 
   if (detected.kind === "lockout") {
     const state = recordDetectedFailure({ lockout: true });
-    writeSharedGuard((current) => ({ ...current, lockoutUntil: Math.max(current.lockoutUntil, state.lockoutUntil) }));
+    if (isTopFrame()) {
+      writeSharedGuard((current) => ({ ...current, lockoutUntil: Math.max(current.lockoutUntil, state.lockoutUntil) }));
+    }
     showLoginStatus(formatLockoutMessage(state.lockoutUntil), "warn");
     return;
   }
@@ -614,11 +632,27 @@ function scanPortalFailureSignals() {
   if (detected.kind === "error" && submittedCaptchaWasReplaced()) {
     releaseRecentAutoSubmit();
     if (restartLogin()) return;
+    showLoginStatus("Captcha changed while signing in. Check the captcha, then Login.", "warn");
+    return;
   }
 
   const state = recordDetectedFailure({ lockout: false });
-  if (state.counted !== false) {
-    writeSharedGuard((current) => ({ ...current, failures: [...current.failures, { at: Date.now(), by: "page" }] }));
+  if (isTopFrame()) {
+    const store = failureStore();
+    const lastSubmit = state.counted === false ? String(store.getItem(LAST_SUBMIT_AT_KEY) || "") : "";
+    const alreadyGuarded = Boolean(lastSubmit) && store.getItem(LAST_GUARDED_SUBMIT_KEY) === lastSubmit;
+    const badPassword = BAD_PASSWORD_RE.test(detected.haystack.replace(BAD_CAPTCHA_RE, ""));
+    const rejectedUid = badPassword ? String(settings.uid || "").trim() : "";
+    if (!alreadyGuarded) {
+      if (lastSubmit) store.setItem(LAST_GUARDED_SUBMIT_KEY, lastSubmit);
+      writeSharedGuard((current) => ({
+        ...current,
+        failures: [...current.failures, { at: Date.now(), by: "page" }],
+        ...(rejectedUid ? { rejectedUid } : {}),
+      }));
+    } else if (rejectedUid) {
+      writeSharedGuard((current) => ({ ...current, rejectedUid }));
+    }
   }
   if (state.locked || state.budgetExhausted) {
     showLoginStatus(
@@ -840,8 +874,8 @@ function hideHostIframe() {
   } catch {}
 }
 
-function isCoveringLayer(element) {
-  const style = getComputedStyle(element);
+function isCoveringLayer(element, computed = null) {
+  const style = computed || getComputedStyle(element);
   if (style.display === "none" || style.visibility === "hidden") return false;
   if (style.position !== "fixed" && style.position !== "absolute") return false;
   const rect = element.getBoundingClientRect();
@@ -865,23 +899,26 @@ function holdsShownDialog(element) {
   return dialogs.some((dialog) => !dialog.dataset.cuimsClearSuppressed && dialog.getClientRects().length > 0);
 }
 
-function hideOrphanWashes() {
+function hideOrphanWashes(candidates = null) {
   if (!document.body) return;
-  for (const element of document.body.querySelectorAll("div, section")) {
-    if (element.dataset.cuimsClearSuppressed || hasDashboardLandmarks(element)) continue;
-    if (!isCoveringLayer(element) || holdsShownDialog(element)) continue;
+  const list = candidates || document.body.querySelectorAll("div, section");
+  for (const element of list) {
+    if (!element || (element.tagName !== "DIV" && element.tagName !== "SECTION")) continue;
+    if (element.dataset?.cuimsClearSuppressed) continue;
+    const style = getComputedStyle(element);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    if (style.position !== "fixed" && style.position !== "absolute") continue;
+    if (!/rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0/.test(style.backgroundColor || "")) continue;
+    if (!isCoveringLayer(element, style) || holdsShownDialog(element) || hasDashboardLandmarks(element)) continue;
     const text = (element.textContent || "").replace(/\s+/g, "");
     // CUIMS's own page loader (#loader-wrapper, "Loading...") is not a wash:
     // hiding it removes the only sign that a postback is running.
     if (LOADER_RE.test(`${element.id} ${element.className} ${text}`)) continue;
-    const dim = /rgba\(\s*\d+,\s*\d+,\s*\d+,\s*0/.test(
-      getComputedStyle(element).backgroundColor || "",
-    );
-    if (text.length < 80 && dim) suppress(element, "backdrop");
+    if (text.length < 80) suppress(element, "backdrop");
   }
 }
 
-function scanUniqueFeedbackPrompt(roots = [document.body]) {
+function scanUniqueFeedbackPrompt(roots = [document.body], hidModal = false) {
   if (!settings.blockFeedback || !document.body) return;
 
   let found = false;
@@ -906,7 +943,21 @@ function scanUniqueFeedbackPrompt(roots = [document.body]) {
   }
 
   if (found) hideHostIframe();
-  hideOrphanWashes();
+  if (found || hidModal) {
+    hideOrphanWashes();
+  } else {
+    const washCandidates = new Set(document.body.children || []);
+    for (const candidate of candidates) {
+      if (!candidate || candidate.isConnected === false) continue;
+      if (candidate === document.body) {
+        for (const el of document.body.querySelectorAll?.("[style*='fixed'], [style*='rgba']") || []) washCandidates.add(el);
+      } else {
+        washCandidates.add(candidate);
+        for (const el of candidate.querySelectorAll?.("div, section") || []) washCandidates.add(el);
+      }
+    }
+    if (washCandidates.size) hideOrphanWashes(washCandidates);
+  }
 }
 
 // A dialog the student opened is never hidden: CUIMS's own queries dialog
@@ -1013,8 +1064,15 @@ function cleanupBackdrop() {
   // classList.remove rewrites the attribute even when the class is absent,
   // which every class observer on the page (the theme's included) sees.
   if (document.body?.classList.contains("modal-open")) document.body.classList.remove("modal-open");
-  document.body?.style.removeProperty("overflow");
-  document.body?.style.removeProperty("padding-right");
+  if (document.body?.style) {
+    const bodyStyle = document.body.style;
+    if (bodyStyle.getPropertyValue ? bodyStyle.getPropertyValue("overflow") : bodyStyle.overflow) {
+      bodyStyle.removeProperty("overflow");
+    }
+    if (bodyStyle.getPropertyValue ? bodyStyle.getPropertyValue("padding-right") : bodyStyle.paddingRight) {
+      bodyStyle.removeProperty("padding-right");
+    }
+  }
 }
 
 function clearStaleSuppress() {
@@ -1060,6 +1118,7 @@ function scanPage() {
 
   if (TEST_PAGE_RE.test(location.pathname)) return;
 
+  let hidModal = false;
   for (const selector of MODAL_SELECTORS) {
     document.querySelectorAll(selector).forEach((element) => {
       const shown = shownByPage(element);
@@ -1078,10 +1137,11 @@ function scanPage() {
       }
       if (shown && !suppressedElements.has(element)) countForReceipt({ hidden: 1 });
       suppress(element, category);
+      hidModal = true;
     });
   }
 
-  scanUniqueFeedbackPrompt(promptRoots ? [...promptRoots] : [document.body]);
+  scanUniqueFeedbackPrompt(promptRoots ? [...promptRoots] : [document.body], hidModal);
   cleanupBackdrop();
 }
 
@@ -1156,6 +1216,8 @@ function shareMarksPage() {
 let resultShared = null;
 function shareResultPage() {
   if (!isTopFrame() || !/\/result\.aspx$/i.test(location.pathname)) return;
+  const sel = document.querySelector('select[id$="_ddlResultType"]');
+  if (sel && sel.value && !/^final$/i.test(sel.value.trim())) return;
   const grid = document.querySelector('table[id$="_dlResult"]');
   const cgpa = document.querySelector('span[id$="_lblCGPA"]');
   if (!grid) return;

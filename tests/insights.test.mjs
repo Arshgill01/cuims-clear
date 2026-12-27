@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
+import { dutyLeavePage } from "./fake-cuims.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "insights-model.js", "insights-view.js"];
-const context = vm.createContext({ Intl, Date, Math, JSON, URL });
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "attendance-client.js", "attendance-daemon.js", "insights-model.js", "insights-view.js"];
+const context = vm.createContext({ Intl, Date, Math, JSON, URL, URLSearchParams, Headers, AbortSignal, TextEncoder, setTimeout, console });
 for (const name of FILES) vm.runInContext(readFileSync(new URL(`../outputs/cuims-clear-firefox/${name}`, import.meta.url), "utf8"), context, { filename: name });
+const A = context.CuimsAttendance;
 const I = context.CuimsInsights;
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -117,4 +119,72 @@ test("the checks card lists each mark with its reason, and the copied list reads
   assert.match(html, /Absent, but your duty leave for this day is approved/);
   assert.equal(I.suspectText(list, { codes: { "24CST302": "24CST-302" } }), "Wed, 14 Oct 2026, 9:30 AM, Computer Networks (24CST-302): Absent, but my duty leave for this day is approved");
   assert.equal(I.renderSuspects([]), "");
+});
+
+test("ungraded semester shell does NOT fire resultSemOf until a real grade appears", () => {
+  const r2 = { cgpa: 8.28, semesters: [{ sem: 2, sgpa: 8.78, courses: [{ code: "24CSH-103", credits: 4, grade: "B+" }] }] };
+  const r3Shell = {
+    cgpa: 8.28,
+    semesters: [
+      ...r2.semesters,
+      {
+        sem: 3,
+        sgpa: 0,
+        courses: [
+          { code: "24CST-302", credits: 4, grade: "" },
+          { code: "24CSP-305", credits: 2, grade: "RL" },
+          { code: "24SMT-341", credits: 3, grade: "-" },
+        ],
+      },
+    ],
+  };
+  const base = I.capture({ snapshot: subjects([["24CST-302", "Computer Networks", 30, 36]]), result: r2, owner: "24BCS00000" }, 1000);
+  const withShell = I.capture({ snapshot: subjects([["24CST-302", "Computer Networks", 30, 36]]), result: r3Shell, owner: "24BCS00000" }, 2000);
+  assert.equal(withShell.resultSem, 2, "shell with only blank/RL/- grades keeps resultSem at 2");
+  assert.deepEqual(plain(I.changes(base, withShell, { titles })), []);
+
+  // Once a real grade posts in Sem 3, resultSem advances to 3 and announces it.
+  const r3Graded = structuredClone(r3Shell);
+  r3Graded.semesters[1].courses[0].grade = "A";
+  const withGrade = I.capture({ snapshot: subjects([["24CST-302", "Computer Networks", 30, 36]]), result: r3Graded, owner: "24BCS00000" }, 3000);
+  assert.equal(withGrade.resultSem, 3);
+  assert.deepEqual(plain(I.changes(base, withGrade, { titles })), [{ type: "result", sem: 3 }]);
+});
+
+test("approved-leave decidedAt survives daily dlAt/mlAt refresh so suspects stay flagged", async () => {
+  const leaves = {
+    apps: {
+      dl: [{ ...dl("881", ["2026-10-14"], "approved", ["09:30 - 10:20 AM"]), decidedAt: 5000 }],
+      ml: [{ ...ml("2026-10-05", "2026-10-06", ["2026-10-05", "2026-10-06"], "approved"), decidedAt: 5000 }],
+    },
+    // Daily leave refresh bumped dlAt/mlAt far past the history read timestamp (6000).
+    dlAt: 90_000,
+    mlAt: 90_000,
+  };
+  const history = {
+    "24CST302": { at: 6000, marks: [["2026-10-14", 570, "a"], ["2026-10-05", 570, "a"]] },
+  };
+  const list = plain(I.suspects({ history, leaves, titles }));
+  assert.deepEqual(
+    list.map((item) => [item.day, item.reason]),
+    [["2026-10-14", "dl-approved"], ["2026-10-05", "ml-approved"]],
+    "decidedAt (5000) <= history.at (6000) keeps suspects active even after daily dlAt/mlAt refresh",
+  );
+
+  // Daemon mergeLeaves preserves original decidedAt when the leave page is re-ingested later.
+  const data = {};
+  const storage = {
+    async get(defaults) { return { ...(typeof defaults === "object" ? defaults : {}), ...data }; },
+    async set(values) { Object.assign(data, values); },
+    async remove(keys) { for (const k of [].concat(keys)) delete data[k]; },
+  };
+  let clock = 5000;
+  const bg = A.createDaemon({ storage, fetchImpl: async () => { throw new Error("offline"); }, solveCaptcha: async () => "", now: () => clock, sleep: async () => {} });
+  const dlHtml = dutyLeavePage([{ id: "881", timing: "09:30 - 10:20 AM", type: "Lecture Bases", dated: "14 Oct 2026", status: "Approved" }]);
+  await bg.ingestLeavePage("dl", dlHtml);
+  assert.equal(data.attendanceLeaves.apps.dl[0].decidedAt, 5000);
+  clock = 90_000;
+  await bg.ingestLeavePage("dl", dlHtml);
+  assert.equal(data.attendanceLeaves.dlAt, 90_000);
+  assert.equal(data.attendanceLeaves.apps.dl[0].decidedAt, 5000, "decidedAt survives daily refresh");
 });

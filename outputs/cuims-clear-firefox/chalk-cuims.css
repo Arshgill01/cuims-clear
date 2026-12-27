@@ -26,6 +26,7 @@ html[data-cc-signature="chalk"] body::after {
 html[data-cc-signature="chalk"] :is(.inner-wrapper .form_header, .inner-wrapper h1, .inner-wrapper h2.page-title) {
   display: inline-block;
   padding-bottom: 4px !important;
+  border-bottom: 0 !important;
   background: var(--k-under) left bottom / 100% 7px no-repeat !important;
 }
 
@@ -39,8 +40,21 @@ html[data-cc-signature="chalk"] :is(.cc-mk-subject:nth-child(even), .cc-class:nt
   border-image-source: var(--k-box-2) !important;
 }
 
+html[data-cc-signature="chalk"] .cc-ds-when {
+  border-radius: 0 4px 4px 0 !important;
+}
+
 html[data-cc-signature="chalk"] .cc-mk-meter i {
   border-radius: 1px;
   -webkit-mask-image: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.6px);
   mask-image: repeating-linear-gradient(118deg, #000 0 1.7px, transparent 1.7px 3.6px);
+}
+
+@media print {
+  html[data-cc-signature="chalk"] body::before,
+  html[data-cc-signature="chalk"] body::after,
+  html[data-cc-signature="chalk"] header#header::before,
+  html[data-cc-signature="chalk"] header#header::after {
+    display: none !important;
+  }
 }

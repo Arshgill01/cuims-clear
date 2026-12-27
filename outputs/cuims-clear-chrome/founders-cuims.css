@@ -24,7 +24,6 @@ html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body::after
   z-index: 2147483000;
   pointer-events: none;
   background-image: var(--f-grain);
-  mix-blend-mode: multiply;
 }
 
 /* CUIMS's own page titles and table heads. */
@@ -38,7 +37,7 @@ html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .inner-wrap
 
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .inner-wrapper .form_header {
   font-size: 27px !important;
-  border-bottom: 2px dashed var(--cc-line) !important;
+  border-bottom: 2px dashed var(--cc-line, var(--cct-line, #ddd4c2)) !important;
 }
 
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) .inner-wrapper table.table th {
@@ -387,10 +386,6 @@ html[data-cc-signature="black"] {
     linear-gradient(currentColor, currentColor) right bottom / 12px 1px, linear-gradient(currentColor, currentColor) right bottom / 1px 12px;
 }
 
-html[data-cc-signature="black"] body::after {
-  mix-blend-mode: screen;
-}
-
 /* Cards are linework on the card stock, crop marks at the corners. */
 html[data-cc-signature="black"] :is(.cc-tt-hero, .cc-tt-week, .cc-ds-run, .cc-mk-hero, .cc-res-hero, .cc-res-plan, .cc-mk-subject, .cc-class) {
   background: transparent;
@@ -442,10 +437,6 @@ html[data-cc-signature="black"] .cc-ds-when {
   background: rgb(239 230 210 / 5%);
 }
 
-html[data-cc-signature="black"] .cc-ds-exam.is-lead .cc-ds-when {
-  background: rgb(217 178 90 / 16%);
-}
-
 html[data-cc-signature="black"] :is(.cc-ds-exam.is-lead::before, .cc-mk-subject::before) {
   background: repeating-linear-gradient(45deg, rgb(226 189 98 / 40%) 0 6px, rgb(226 189 98 / 26%) 6px 12px);
 }
@@ -471,4 +462,13 @@ html[data-cc-signature="black"] .cc-ds-exam.is-lead :is(.cc-ds-day, .cc-ds-month
 html[data-cc-signature="black"] .cc-ds-exam.is-soon .cc-ds-count {
   color: #f4907b;
   border-color: #f4907b;
+}
+
+@media print {
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body::before,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body::after,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) header#header::before,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) header#header::after {
+    display: none !important;
+  }
 }

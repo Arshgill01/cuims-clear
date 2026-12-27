@@ -33,13 +33,20 @@
     return sessions[saved?.current] || Object.values(sessions).sort((left, right) => Number(right.savedAt || 0) - Number(left.savedAt || 0))[0] || null;
   }
 
+  const UNPUBLISHED_GRADE = /^(?:[-–—]+|N\/?A|R\.?[LA]\.?|RW|W)$|\b(?:await\w*|pending|withheld|in\s*progress|under\s*process)\b/i;
+
+  function isPublishedGrade(grade) {
+    const text = String(grade ?? "").trim();
+    return Boolean(text) && !UNPUBLISHED_GRADE.test(text);
+  }
+
   // Highest graded semester number in a saved Result (0 if none, null if unread).
   function resultSemOf(result) {
     if (!result || typeof result !== "object" || !Array.isArray(result.semesters)) return null;
     let max = 0;
     for (const semester of result.semesters) {
       const sem = Number(semester?.sem);
-      if (sem > max && Array.isArray(semester.courses) && semester.courses.length) max = sem;
+      if (sem > max && Array.isArray(semester.courses) && semester.courses.some((course) => isPublishedGrade(course?.grade))) max = sem;
     }
     return max;
   }
@@ -165,9 +172,11 @@
         }
         if (kind !== "a") continue;
         const leave = coveringLeave(apps, day, start);
-        // Only once the record was read after that leave page was: an
-        // approval moves the counts, and the record is read again then.
-        const leaveReadAt = Number(leave?.kind === "ml" ? leaves?.mlAt : leaves?.dlAt) || 0;
+        // Only once the record was read after that leave was decided (falling
+        // back to the leave page read time for legacy stored apps): an approval
+        // moves the counts, and the record is read again then.
+        const decidedAt = Number(leave?.decidedAt);
+        const leaveReadAt = (Number.isFinite(decidedAt) && decidedAt > 0 ? decidedAt : Number(leave?.kind === "ml" ? leaves?.mlAt : leaves?.dlAt)) || 0;
         if (leave && Number(entry.at || 0) >= leaveReadAt) {
           out.push({ code, title, day, start, kind, reason: leave.kind === "ml" ? "ml-approved" : "dl-approved" });
           continue;

@@ -2,8 +2,10 @@
 // Exhaustive real-extension audit across headless Chrome and Firefox profiles.
 // Loads disposable copies of outputs/cuims-clear-{chrome,firefox} in isolated
 // temporary profiles (safe for parallel worktrees, zero live portal traffic)
-// and hits both the popup (every tab, sub-state, theme, compact width, canvas
-// export, keyboard navigation) and mocked CUIMS/LMS portal pages.
+// and hits both the popup (every tab, sub-state, theme, reduced motion, compact
+// width, canvas export, keyboard navigation) and mocked CUIMS/LMS portal pages
+// with realistic CUIMS chrome & CSS, geometry/balance/contrast/overlay checks,
+// and responsive narrow-viewport checks.
 //
 // Usage:
 //   node scripts/browser-audit.mjs
@@ -11,7 +13,7 @@
 //   node scripts/browser-audit.mjs --browser firefox --only popup
 import assert from "node:assert/strict";
 import http from "node:http";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { launchBrowser } from "../work/e2e/browser-launch.mjs";
@@ -24,7 +26,7 @@ function parseArgs(argv) {
     browser: "both",
     only: "both",
     out: path.join(ROOT, "work/e2e/results/audit"),
-    themes: ["clear", "st-moritz", "nutcracker", "last-bench", "tokyo-night"],
+    themes: ["clear", "st-moritz", "nutcracker", "last-bench", "tokyo-night", "founders", "founders-black"],
   };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -117,6 +119,7 @@ function buildSeed() {
     state: "ok",
     savedAt: now - 300_000,
     events: [
+      { id: 100, name: "Overdue Lab Report", course: "Computer Networks", kind: "Assignment", due: now - 2 * DAY, url: "https://lms.cuchd.in/mod/assign/view.php?id=100" },
       { id: 101, name: "Lab Worksheet 5", course: "Computer Networks", kind: "Assignment", due: now + 2 * DAY, url: "https://lms.cuchd.in/mod/assign/view.php?id=101" },
       { id: 102, name: "Unit 3 Quiz", course: "Probability and Statistics", kind: "Quiz", due: now + 4 * DAY, url: "https://lms.cuchd.in/mod/quiz/view.php?id=102" },
     ],
@@ -124,7 +127,8 @@ function buildSeed() {
 
   return {
     rateNudge: { done: true },
-    founding: { founder: false },
+    founding: { founder: true },
+    themeMotion: true,
     updateInfo: { latest: "", checkedAt: now },
     clubSeen: { at: now, printed: true, stamped: false },
     cuimsLedger: { since: now - 30 * DAY, captchas: 42, logins: 19, hidden: 31, reads: 84, codes: ["K7mX", "9pQa", "R4tN"] },
@@ -136,6 +140,14 @@ function buildSeed() {
     popupView: "attendance",
     marksPart: "result",
     forecastEnd: campus(45),
+    attendanceCourseInfo: {
+      savedAt: now - 3600_000,
+      courses: {
+        "24CST302": { credit: 4 },
+        "24CSP305": { credit: 2 },
+        "24SMT341": { credit: 3 },
+      },
+    },
     attendanceSnapshot: { fetchedAt: new Date(now - 60_000).toISOString(), marksDay: today, slots, exams: [], subjects, leaves: null },
     attendanceLeaves: {
       v: 2,
@@ -193,6 +205,7 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
     await raf2();
   };
   const setStorage = (values) => new Promise((resolve) => chrome.storage.local.set(values, resolve));
+  const getStorage = (keys) => new Promise((resolve) => chrome.storage.local.get(keys, resolve));
   const clearAndSet = (values) => new Promise((resolve) => chrome.storage.local.clear(() => chrome.storage.local.set(values, resolve)));
   const record = (ok, label, detail = "") => {
     if (ok) checks.push(label);
@@ -271,6 +284,19 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
     for (let i = 0; i < data.length; i += 40) seen.add(`${data[i]},${data[i + 1]},${data[i + 2]}`);
     return seen.size >= 2;
   };
+  const gpuOnlyAnimations = () => {
+    const allowed = new Set(["transform", "opacity", "offset", "computedOffset", "easing", "composite"]);
+    const running = document.getAnimations().filter((a) => a.playState === "running" && typeof a.animationName === "string");
+    const bad = [];
+    for (const anim of running) {
+      for (const kf of anim.effect?.getKeyframes?.() || []) {
+        for (const prop of Object.keys(kf)) {
+          if (!allowed.has(prop)) bad.push(`${anim.animationName || "anim"}:${prop}`);
+        }
+      }
+    }
+    return { count: running.length, bad };
+  };
 
   try {
     if (!sessionStorage.getItem("cc-audit-seeded")) {
@@ -281,10 +307,25 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
     }
     await wait(() => document.querySelector("#view-attendance .course-list"), "initial attendance render");
 
-    // 1. Multi-theme matrix across core views.
-    const expectedSig = { clear: "", "st-moritz": "alpine", nutcracker: "nutcracker", "last-bench": "chalk", "tokyo-night": "" };
+    // Firefox opens popup.html as a full tab; constrain to 440px to match Chrome's popup frame.
+    if (isFirefox) {
+      document.documentElement.style.maxWidth = "440px";
+      document.body.style.maxWidth = "440px";
+      await raf2();
+    }
+
+    // 1. Multi-theme matrix across core views (including Founding 100 & Black Card).
+    const expectedSig = {
+      clear: "",
+      "st-moritz": "alpine",
+      nutcracker: "nutcracker",
+      "last-bench": "chalk",
+      "tokyo-night": "",
+      founders: "founders",
+      "founders-black": "black",
+    };
     for (const theme of themes) {
-      await setStorage({ theme });
+      await setStorage({ theme, themeMotion: true });
       await wait(() => document.documentElement.dataset.theme === theme, `theme ${theme}`);
       record((document.documentElement.dataset.signature || "") === (expectedSig[theme] || ""), `theme ${theme}: signature matches`);
 
@@ -300,6 +341,20 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
       }
       scanGlitches(`${theme}/forecast`);
 
+      // Signature animation + GPU-only keyframe check on st-moritz & nutcracker.
+      if (theme === "st-moritz" || theme === "nutcracker") {
+        const osReduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const railAnim = getComputedStyle(document.querySelector(".rail"), "::before").animationName;
+        const heroAnim = getComputedStyle(document.querySelector("#view-forecast .fc-hero"), "::before").animationName;
+        const animReport = gpuOnlyAnimations();
+        if (osReduced) {
+          record(railAnim === "none" && heroAnim === "none" && animReport.count === 0, `theme ${theme}: OS prefers-reduced-motion suppresses all animations`, `rail=${railAnim} hero=${heroAnim} count=${animReport.count}`);
+        } else {
+          record(railAnim !== "none" && heroAnim !== "none" && animReport.count > 0, `theme ${theme}: signature animations running`, `rail=${railAnim} hero=${heroAnim} count=${animReport.count}`);
+          record(animReport.bad.length === 0, `theme ${theme}: running animations are GPU-only (transform/opacity)`, animReport.bad.join(", "));
+        }
+      }
+
       await clickTab("marks", "[data-marks-part='result']");
       document.querySelector("[data-marks-part='result']").click();
       await wait(() => document.querySelector("#view-marks .rs-hero"), "marks result revealed");
@@ -312,11 +367,48 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
       if (theme === "nutcracker") await snap("popup-marks-result-nutcracker");
 
       await clickTab("due", ".due-group");
+      const lateEl = document.querySelector("#view-due .due-item.is-late .due-when b");
+      const dueMutedEl = document.querySelector("#view-due .due-item:not(.is-late) .due-when");
+      if (lateEl && dueMutedEl) {
+        const lateColor = getComputedStyle(lateEl).color;
+        const mutedColor = getComputedStyle(dueMutedEl).color;
+        const bodyColor = getComputedStyle(document.body).color;
+        record(lateColor !== mutedColor && lateColor !== bodyColor, `theme ${theme}: .due-item.is-late .due-when b has distinct danger colour`, `late=${lateColor} muted=${mutedColor} body=${bodyColor}`);
+      } else {
+        record(false, `theme ${theme}: overdue .due-item.is-late rendered`);
+      }
       scanGlitches(`${theme}/due`);
 
       await clickTab("theme", ".theme-card");
       record(Boolean(document.querySelector('[data-theme-id="st-moritz"]')) && Boolean(document.querySelector('[data-theme-id="nutcracker"]')), `theme ${theme}: holiday themes listed`);
       scanGlitches(`${theme}/theme`);
+    }
+
+    // 1b. themeMotion: false disables all running animations in signature themes (st-moritz & nutcracker).
+    for (const theme of ["st-moritz", "nutcracker"]) {
+      await setStorage({ theme, themeMotion: true });
+      await wait(() => document.documentElement.dataset.theme === theme && !("motion" in document.documentElement.dataset), `motion on ${theme}`);
+      await clickTab("theme", "#themeMotion");
+      const motionBox = document.querySelector("#themeMotion");
+      record(Boolean(motionBox) && motionBox.checked === true, `${theme}: #themeMotion switch checked by default`);
+      motionBox.click();
+      await wait(() => document.documentElement.dataset.motion === "off", `${theme}: data-motion=off`);
+      await clickTab("forecast", ".fc-hero");
+      await raf2();
+      const railAnimOff = getComputedStyle(document.querySelector(".rail"), "::before").animationName;
+      const heroAnimOff = getComputedStyle(document.querySelector("#view-forecast .fc-hero"), "::before").animationName;
+      const runningThemeOff = document.getAnimations().filter((a) => {
+        if (a.playState !== "running" || typeof a.animationName !== "string") return false;
+        const infinite = a.effect?.getComputedTiming?.().iterations === Infinity;
+        return infinite || /^(?:a-|n-|k-|f-)/.test(a.animationName);
+      });
+      record(
+        railAnimOff === "none" && heroAnimOff === "none" && runningThemeOff.length === 0,
+        `${theme}: themeMotion=false stops all signature animations`,
+        `rail=${railAnimOff} hero=${heroAnimOff} running=${runningThemeOff.map((a) => a.animationName).join(",") || "0"}`,
+      );
+      await setStorage({ themeMotion: true });
+      await wait(() => !("motion" in document.documentElement.dataset), `${theme}: motion restored`);
     }
 
     // 2. Sealed -> step-by-step unseal -> revealed flow (St. Moritz).
@@ -340,6 +432,83 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
     await wait(() => document.querySelector("#view-marks .rs-hero .rs-sems"), "full unseal");
     record(document.querySelector("#marks-dot").hidden, "unsealed: #marks-dot clears");
 
+    // 2b. Result edge states:
+    // (c) Switching all 3 [data-slip-mode] modes without leaking UID.
+    for (const mode of ["summary", "cleared", "full"]) {
+      const btn = document.querySelector(`#view-marks [data-slip-mode="${mode}"]`);
+      btn.click();
+      await wait(() => document.querySelector(`#view-marks [data-slip-mode="${mode}"]`)?.getAttribute("aria-checked") === "true", `slip mode ${mode}`);
+      const preview = document.querySelector("#view-marks .rs-slip-preview")?.textContent || "";
+      record(!preview.includes("24BCS00000"), `slip mode (${mode}): preview omits UID`);
+    }
+
+    // (d) "Start fresh for next semester" archives prediction, jumps to GPA, and diff still renders on Result tab.
+    const nextSemBtn = document.querySelector("#view-marks [data-result-next-sem]");
+    record(Boolean(nextSemBtn), "result: Start fresh for next semester button present");
+    if (nextSemBtn) {
+      nextSemBtn.click();
+      await wait(() => document.querySelector('#view-marks [data-marks-part="gpa"]')?.getAttribute("aria-checked") === "true", "switched to GPA after Start fresh");
+      document.querySelector('#view-marks [data-marks-part="result"]').click();
+      await wait(() => document.querySelector("#view-marks .rs-hero") && !document.querySelector("#view-marks [data-result-next-sem]"), "returned to Result tab with archived prediction");
+      const storedReveal = (await getStorage(["resultReveal"])).resultReveal;
+      record(Boolean(storedReveal?.archivedPredictions?.[3]?.rows?.length), "result: prediction archived for Sem 3");
+      record(Boolean(document.querySelector("#view-marks .rs-diff")), "result: diff still renders from archivedPredictions");
+    }
+
+    // (a) Staged/provisional result (0.00 SGPA, stale CGPA, pending RL course).
+    const stagedResult = {
+      cgpa: 8.28,
+      savedAt: Date.now() - 60_000,
+      semesters: [
+        seed.attendanceResult.semesters[0],
+        seed.attendanceResult.semesters[1],
+        {
+          sem: 3,
+          sgpa: 0,
+          courses: [
+            { code: "24CST-302", title: "Computer Networks", credits: 4, grade: "A" },
+            { code: "24CSP-305", title: "Competitive Coding-II", credits: 2, grade: "RL" },
+            { code: "24SMT-341", title: "Probability and Statistics", credits: 3, grade: "" },
+          ],
+        },
+      ],
+    };
+    await setStorage({ attendanceResult: stagedResult, resultReveal: { seenSem: 3, unsealingSem: 0, revealed: [], slipMode: "full", archivedPredictions: {} } });
+    await wait(() => /1 of 3 graded/.test(document.querySelector("#view-marks")?.textContent || ""), "staged result render");
+    const stagedText = document.querySelector("#view-marks").textContent;
+    const stagedLatest = CuimsMarks.latestSemester(stagedResult);
+    record(/SGPA estimated/.test(stagedText) && /Pending/.test(stagedText) && !/all cleared/i.test(stagedText), "result staged: provisional copy & no all cleared");
+    record(CuimsResultView.slipPayload(stagedLatest, "full").kicker === "PROVISIONAL RESULT SLIP", "result staged: PROVISIONAL RESULT SLIP kicker");
+    scanGlitches("st-moritz/marks-result-staged");
+
+    // (b) Detained "E" / "F" reappear state (allPassed === false).
+    const detainedResult = {
+      cgpa: 7.45,
+      savedAt: Date.now() - 60_000,
+      semesters: [
+        seed.attendanceResult.semesters[0],
+        seed.attendanceResult.semesters[1],
+        {
+          sem: 3,
+          sgpa: 5.56,
+          courses: [
+            { code: "24CST-302", title: "Computer Networks", credits: 4, grade: "A" },
+            { code: "24CSP-305", title: "Competitive Coding-II", credits: 2, grade: "B" },
+            { code: "24SMT-341", title: "Probability and Statistics", credits: 3, grade: "E" },
+          ],
+        },
+      ],
+    };
+    await setStorage({ attendanceResult: detainedResult });
+    await wait(() => /to reappear/.test(document.querySelector("#view-marks")?.textContent || ""), "detained result render");
+    record(CuimsMarks.latestSemester(detainedResult).allPassed === false, "result detained E: allPassed === false");
+    record(document.querySelector('#view-marks [data-slip-mode="cleared"]')?.textContent === "Status only", "result detained E: cleared slip labels Status only");
+    scanGlitches("st-moritz/marks-result-detained");
+
+    // Restore original result & calc state.
+    await setStorage({ attendanceResult: seed.attendanceResult, resultReveal: seed.resultReveal, gpaCalc: seed.gpaCalc });
+    await wait(() => /8\.89/.test(document.querySelector("#view-marks")?.textContent || ""), "restored result");
+
     // 3. Offline 1080x1920 Result Slip canvas across all 3 privacy modes.
     const latest = CuimsMarks.latestSemester(seed.attendanceResult);
     for (const mode of ["full", "summary", "cleared"]) {
@@ -353,20 +522,36 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
     scanGlitches("st-moritz/marks-shield");
     await setStorage({ attendanceStatus: null });
 
-    // 5. Internals + GPA calculator caret & layout check.
+    // 5. Internals + GPA calculator caret, DOM identity, Start over, clear credits & restore state.
     document.querySelector('[data-marks-part="internals"]').click();
     await wait(() => document.querySelector("#view-marks .mk-hero"), "marks internals");
     scanGlitches("st-moritz/marks-internals");
 
+    // Start from unedited state with lecture-plan prefilled credits to verify first edit + Start over + clearing.
+    await setStorage({ gpaCalc: null, attendanceResult: { ...seed.attendanceResult, semesters: seed.attendanceResult.semesters.slice(0, 2) } });
     document.querySelector('[data-marks-part="gpa"]').click();
     await wait(() => document.querySelector("#gpa-r0-credits"), "marks gpa");
     const creditInput = document.querySelector("#gpa-r0-credits");
+    const heroEl = document.querySelector("#view-marks .fc-hero");
+    record(!document.querySelector("#view-marks [data-gpa-reset]"), "gpa: Start over hidden before first edit");
     creditInput.focus();
     creditInput.value = "3";
     creditInput.dispatchEvent(new Event("input", { bubbles: true }));
     await raf2();
     record(document.activeElement === creditInput, "gpa: typing keeps focus in field");
+    record(document.querySelector("#view-marks .fc-hero") === heroEl, "gpa: patchGpa preserves .fc-hero DOM node identity");
+    record(Boolean(document.querySelector("#view-marks [data-gpa-reset]")), "gpa: Start over appears after first edit");
+
+    // Clearing a prefilled credit stays blank once edited: true.
+    creditInput.value = "";
+    creditInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await raf2();
+    record(document.querySelector("#gpa-r0-credits")?.value === "", "gpa: cleared prefilled credit stays blank");
     scanGlitches("st-moritz/marks-gpa");
+
+    // Restore seed.gpaCalc & seed.attendanceResult to prevent mid-audit state leak.
+    await setStorage({ gpaCalc: seed.gpaCalc, attendanceResult: seed.attendanceResult });
+    await raf2();
 
     // 6. Even-2027 pre-class 0/0 Fresh slate forecast check.
     const freshSnap = {
@@ -433,7 +618,7 @@ async function auditPopup(browserName, outDir, themes) {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
-      res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*" });
+      res.writeHead(200, { "content-type": "text/plain", "access-control-allow-origin": "*", connection: "close" });
       res.end("ok");
       finish(JSON.parse(Buffer.concat(chunks).toString("utf8")));
     });
@@ -473,14 +658,22 @@ openAudit();`,
     if (browserName === "chrome") {
       const page = (await browser.pages())[0] || (await browser.newPage());
       await page.setViewport({ width: 440, height: 600, deviceScaleFactor: 2 });
+      // Explicitly emulate no-preference first so Chrome exercises running GPU-only
+      // animations & themeMotion=false even on hosts with OS Reduce Motion enabled.
+      await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "no-preference" }]);
       await page.goto(`chrome-extension://${id}/popup.html`);
     }
+    let auditTimer;
     const report = await Promise.race([
       done,
-      new Promise((_, reject) => setTimeout(() => reject(new Error(`${browserName} popup audit timed out after 60s`)), 60_000)),
-    ]);
+      new Promise((_, reject) => { auditTimer = setTimeout(() => reject(new Error(`${browserName} popup audit timed out after 75s`)), 75_000); }),
+    ]).finally(() => clearTimeout(auditTimer));
 
-    // Save Firefox screenshots if returned, and capture crisp Chrome shots directly.
+    const checks = report.checks || [];
+    const failures = report.failures || [];
+    const errors = report.errors || [];
+
+    // Save Firefox screenshots if returned; in Chrome verify prefers-reduced-motion: reduce & capture crisp shots.
     const shotDir = path.join(outDir, browserName);
     mkdirSync(shotDir, { recursive: true });
     for (const [name, dataUrl] of Object.entries(report.screenshots || {})) {
@@ -492,6 +685,25 @@ openAudit();`,
       const page = pages.find((p) => p.url().includes("popup.html")) || pages[0];
       if (page) {
         await page.setViewport({ width: 440, height: 600, deviceScaleFactor: 2 });
+        await page.click("#tab-forecast");
+        await page.waitForSelector("#view-forecast .fc-hero");
+        // Emulate OS prefers-reduced-motion: reduce while themeMotion is true.
+        await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+        const reduced = await page.evaluate(async () => {
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return {
+            railAnim: getComputedStyle(document.querySelector(".rail"), "::before").animationName,
+            heroAnim: getComputedStyle(document.querySelector("#view-forecast .fc-hero"), "::before").animationName,
+            running: document.getAnimations().filter((a) => a.playState === "running").length,
+          };
+        });
+        if (reduced.railAnim === "none" && reduced.heroAnim === "none" && reduced.running === 0) {
+          checks.push("chrome prefers-reduced-motion: reduce stops all signature animations");
+        } else {
+          failures.push(`chrome prefers-reduced-motion: reduce expected 0 animations, got ${JSON.stringify(reduced)}`);
+        }
+        await page.emulateMediaFeatures([]);
+
         await page.click("#tab-marks");
         await page.waitForSelector("[data-marks-part='result']");
         await page.click("[data-marks-part='result']");
@@ -499,15 +711,50 @@ openAudit();`,
         await page.screenshot({ path: path.join(shotDir, "popup-marks-result-st-moritz.png") });
       }
     }
-    return { checks: report.checks || [], failures: report.failures || [], errors: report.errors || [] };
+    return { checks, failures, errors };
   } finally {
     await browser.close();
+    server.closeAllConnections?.();
     server.close();
     rmSync(temp, { recursive: true, force: true });
   }
 }
 
-const TIMETABLE_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>My Time Table</title></head><body>
+// Concise realistic CUIMS Bootstrap 3 + fixed header/sidebar + centered .dvResult
+// (the exact real CUIMS rule that caused centered-hero regressions).
+const CUIMS_BASE_CSS = `
+* { box-sizing: border-box; }
+body { margin: 0; padding-top: 72px; font: 14px/1.42857 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #333; background: #fff; }
+#header { position: fixed; top: 0; left: 0; right: 0; height: 72px; z-index: 1000; display: flex; align-items: center; padding: 0 20px; background: #fff; border-bottom: 1px solid #ddd; }
+#uims_sidebar { position: fixed; top: 72px; left: 0; bottom: 0; width: 240px; z-index: 900; padding: 12px; background: #f8f9fa; border-right: 1px solid #ddd; overflow-y: auto; }
+#menu-content { list-style: none; margin: 0; padding: 0; }
+#menu-content a { display: block; padding: 8px 10px; color: #333; text-decoration: none; }
+.inner-wrapper, .main-content, body > form#form1 { margin-left: 240px; padding: 16px 24px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.table { width: 100%; border-collapse: collapse; background: #fff; }
+.table th, .table td { padding: 8px 10px; border: 1px solid #ddd; }
+.dvResult { text-align: center; }
+.form-control { padding: 6px 10px; border: 1px solid #ccc; border-radius: 4px; background: #fff; color: #333; }
+.btn { padding: 6px 12px; border: 1px solid #2e6da4; border-radius: 4px; background: #337ab7; color: #fff; cursor: pointer; }
+@media (max-width: 768px) {
+  #uims_sidebar { display: none; }
+  .inner-wrapper, .main-content, body > form#form1 { margin-left: 0; padding: 12px; }
+}
+`;
+
+const CUIMS_HEADER = `<header id="header"><a class="logo" href="/StudentHome.aspx">CUIMS</a></header>`;
+const CUIMS_SIDEBAR = `<div id="uims_sidebar"><ul id="menu-content"><li><a class="a-uims-nav" href="/StudentHome.aspx">Home</a></li><li><a class="a-uims-nav" href="/frmMyTimeTable.aspx">My Time Table</a></li><li><a class="a-uims-nav" href="/frmStudentMarksView.aspx">Marks View</a></li><li><a class="a-uims-nav" href="/frmStudentDatesheet.aspx">Date Sheet</a></li><li><a class="a-uims-nav" href="/result.aspx">Result</a></li></ul></div>`;
+
+function wrapCuimsPage(rawHtml) {
+  let html = rawHtml;
+  if (/<\/head>/i.test(html)) html = html.replace(/<\/head>/i, `<style>${CUIMS_BASE_CSS}</style></head>`);
+  else html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><style>${CUIMS_BASE_CSS}</style></head><body>${html}</body></html>`;
+  if (!/id="header"/i.test(html)) html = html.replace(/<body[^>]*>/i, (m) => `${m}${CUIMS_HEADER}`);
+  if (!/id="uims_sidebar"/i.test(html)) html = html.replace(/<header id="header">[\s\S]*?<\/header>/i, (m) => `${m}${CUIMS_SIDEBAR}`);
+  return html;
+}
+
+const TIMETABLE_FIXTURE = wrapCuimsPage(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>My Time Table</title></head><body>
 <div class="inner-wrapper"><div class="form_header">My Time Table</div>
 <table class="table table-bordered" id="grdMain"><tbody>
   <tr><th>Timing</th><th>Mon</th><th>Tue</th><th>Wed</th></tr>
@@ -519,7 +766,53 @@ const TIMETABLE_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="u
   <tr><td>24CSP-305</td><td>Competitive Coding-II</td></tr>
   <tr><td>24SMT-341</td><td>Probability and Statistics</td></tr>
   <tr><td>24CST-302</td><td>Computer Networks</td></tr>
-</table></div></body></html>`;
+</table></div></body></html>`);
+
+const DATESHEET_FIXTURE = (() => {
+  const futureDate = (daysAhead) => {
+    const d = new Date(Date.now() + daysAhead * 86_400_000);
+    return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).format(d);
+  };
+  return wrapCuimsPage(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Date Sheet</title></head><body>
+<div class="inner-wrapper"><div class="form_header">Date Sheet</div>
+<div id="ContentPlaceHolder1_wucStudentDateSheet_upPnale">
+<table class="table" id="ContentPlaceHolder1_wucStudentDateSheet_gvStudentDateSheet"><tbody>
+  <tr><th>Exam Type</th><th>datesheettype</th><th>Course code</th><th>Course Name</th><th>UID</th><th>Exam Date</th><th>Exam Timing</th><th>Exam Venue</th><th>Mode OF Exam</th></tr>
+  <tr><td>Regular</td><td>MST-2</td><td>24CST-302</td><td>COMPUTER NETWORKS</td><td>24BCS00000</td><td>${futureDate(3)}</td><td>12:30</td><td>B1-202</td><td>Offline</td></tr>
+  <tr><td>Regular</td><td>MST-2</td><td>24SMT-341</td><td>PROBABILITY AND STATISTICS</td><td>24BCS00000</td><td>${futureDate(5)}</td><td>15:00</td><td>B1-304</td><td>Offline</td></tr>
+</tbody></table>
+</div></div></body></html>`);
+})();
+
+const HOME_FIXTURE = wrapCuimsPage(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Student Home</title></head><body>
+<div class="inner-wrapper">
+  <div id="short_links" class="row">
+    <div class="shortLinks__item"><a href="/frmMyTimeTable.aspx"><h6>Time Table</h6></a></div>
+    <div class="shortLinks__item"><a href="/frmStudentMarksView.aspx"><h6>Marks View</h6></a></div>
+    <div class="shortLinks__item"><a href="/result.aspx"><h6>Result</h6></a></div>
+    <div class="shortLinks__item"><a href="https://lms.cuchd.in"><h6>CU LMS</h6></a></div>
+  </div>
+  <div class="portlet" id="div-subject-details">
+    <h3 class="portlet-caption">My Course &amp; Attendance</h3>
+    <table class="table"><tbody>
+      <tr><th>Course</th><th>Attendance %</th></tr>
+      <tr><td>Computer Networks (24CST-302)</td><td>82.1</td></tr>
+      <tr><td>Probability and Statistics (24SMT-341)</td><td>71.4</td></tr>
+    </tbody></table>
+  </div>
+</div></body></html>`);
+
+const LOGIN_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>CUIMS Login</title><style>
+body { margin: 0; font: 14px sans-serif; background: #fff; color: #333; padding: 40px; }
+.login-box { max-width: 380px; margin: 0 auto; padding: 24px; border: 1px solid #ddd; border-radius: 8px; background: #fff; }
+.login-box input { display: block; width: 100%; margin: 8px 0; padding: 8px; border: 1px solid #ccc; }
+</style></head><body>
+<form class="login-box" method="post" action="/Login.aspx">
+  <h2>Sign in to CUIMS</h2>
+  <input id="txtUserId" name="txtUserId" type="text" placeholder="UID" />
+  <input id="txtPassword" name="txtPassword" type="password" placeholder="Password" />
+  <button id="btnLogin" type="submit">Login</button>
+</form></body></html>`;
 
 const LMS_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>My Courses</title></head><body>
 <header id="page-header"></header><div id="region-main">
@@ -528,6 +821,153 @@ const LMS_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
   <div class="mc-card" data-name="CONT_24CSP-305 :: COMPETITIVE CODING-II" data-url="https://lms.cuchd.in/course/view.php?id=103"></div>
   <div class="mc-card" data-name="24CSP-305_24BCS_601A_ALL :: COMPETITIVE CODING-II" data-url="https://lms.cuchd.in/course/view.php?id=104"></div>
 </div></body></html>`;
+
+const LMS_COURSE_FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Computer Networks</title><style>
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #fff; color: #222; }
+#page-header { padding: 16px 24px; border-bottom: 1px solid #ddd; }
+#region-main { max-width: 960px; margin: 20px auto; padding: 0 24px; }
+.course-section { padding: 14px 16px; margin-bottom: 12px; border: 1px solid #ddd; border-radius: 8px; }
+</style></head><body>
+<header id="page-header"><h1>24CST-302 :: Computer Networks</h1></header>
+<main id="region-main">
+  <section class="course-section"><h2>Unit 1 · Physical &amp; Data Link Layer</h2><a href="https://lms.cuchd.in/mod/assign/view.php?id=101">Lab Worksheet 5</a></section>
+  <section class="course-section"><h2>Unit 2 · Network Layer &amp; Routing</h2><a href="https://lms.cuchd.in/mod/quiz/view.php?id=102">Unit 2 Quiz</a></section>
+</main></body></html>`;
+
+async function scanPortalGlitches(page, tag, record, opts = {}) {
+  const report = await page.evaluate((options) => {
+    const out = [];
+    const check = (ok, label, detail = "") => out.push({ ok: Boolean(ok), label, detail });
+
+    // 1. Horizontal overflow.
+    const overflow = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    check(overflow <= 2, "no horizontal overflow", `overflow=${overflow}`);
+
+    // 2. No NaN / undefined / Infinity in our tidied components.
+    for (const sel of [".cc-res", ".cc-mk", ".cc-tt", ".cc-ds"]) {
+      const node = document.querySelector(sel);
+      if (!node || getComputedStyle(node).display === "none") continue;
+      const bad = (node.innerText || "").match(/\b(?:NaN|undefined|Infinity)\b/);
+      check(!bad, `${sel} has no NaN/undefined/Infinity`, bad?.[0] || "");
+    }
+
+    // 3. Result hero geometry, balance, left alignment & grade-pill WCAG AA contrast.
+    if (options.expectResult) {
+      const hero = document.querySelector(".cc-res-hero");
+      const cgpa = document.querySelector(".cc-res-cgpa");
+      const sem = document.querySelector(".cc-res-sem");
+      const side = document.querySelector(".cc-res-side");
+      check(Boolean(hero && cgpa && sem), "result hero zones present");
+      if (hero && cgpa && sem) {
+        const cgpaAlign = getComputedStyle(cgpa).textAlign;
+        const semAlign = getComputedStyle(sem).textAlign;
+        check(cgpaAlign === "left" && semAlign === "left", "result hero keeps text-align:left under .dvResult{text-align:center}", `cgpa=${cgpaAlign} sem=${semAlign}`);
+
+        if (options.expectedCgpa) {
+          const primary = cgpa.querySelector(".cc-mk-big b")?.textContent?.trim() || "";
+          check(primary === options.expectedCgpa, `CGPA is primary .cc-mk-big figure (${options.expectedCgpa})`, `got="${primary}"`);
+        }
+
+        const heroRect = hero.getBoundingClientRect();
+        const cgpaRect = cgpa.getBoundingClientRect();
+        const semRect = sem.getBoundingClientRect();
+        if (window.innerWidth >= 1000) {
+          const zones = options.expectBars && side ? [cgpaRect, semRect, side.getBoundingClientRect()] : [cgpaRect, semRect];
+          const sameRow = zones.every((r) => Math.abs(r.top - zones[0].top) < 24);
+          let noOverlap = true;
+          let maxGapRatio = 0;
+          for (let i = 0; i < zones.length - 1; i += 1) {
+            if (zones[i].right > zones[i + 1].left + 2) noOverlap = false;
+            const gap = Math.max(0, zones[i + 1].left - zones[i].right);
+            maxGapRatio = Math.max(maxGapRatio, heroRect.width > 0 ? gap / heroRect.width : 0);
+          }
+          const minWidthRatio = Math.min(...zones.map((r) => (heroRect.width > 0 ? r.width / heroRect.width : 0)));
+          check(sameRow && noOverlap && maxGapRatio <= 0.6 && minWidthRatio >= 0.14, "result hero zones balanced side-by-side", `sameRow=${sameRow} noOverlap=${noOverlap} maxGap=${maxGapRatio.toFixed(2)} minW=${minWidthRatio.toFixed(2)}`);
+
+          if (options.expectBars) {
+            const bars = [...document.querySelectorAll(".cc-res-bars li .cc-res-bar")];
+            const allNonZero = bars.length >= 2 && bars.every((b) => {
+              const r = b.getBoundingClientRect();
+              return r.height > 4 && r.width > 4;
+            });
+            check(allNonZero, "result SGPA bars have non-zero heights", `count=${bars.length}`);
+          } else {
+            check(!side && !hero.classList.contains("has-bars"), "single-semester result uses 2-zone hero without bars");
+          }
+        } else if (window.innerWidth <= 700) {
+          check(semRect.top >= cgpaRect.bottom - 2, "narrow viewport stacks .cc-res-hero zones vertically", `cgpaBottom=${Math.round(cgpaRect.bottom)} semTop=${Math.round(semRect.top)}`);
+        }
+
+        // WCAG AA contrast (>= 4.5) on every visible grade pill.
+        const parseRgba = (str) => {
+          const m = String(str || "").match(/[\d.]+/g);
+          if (!m || m.length < 3) return { rgb: [0, 0, 0], a: 0 };
+          return { rgb: [Number(m[0]), Number(m[1]), Number(m[2])], a: m.length >= 4 ? Number(m[3]) : 1 };
+        };
+        const lum = (rgb) => rgb
+          .map((v) => {
+            const c = v / 255;
+            return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          })
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const compositeBg = (el) => {
+          const chain = [];
+          for (let cur = el; cur; cur = cur.parentElement) chain.push(cur);
+          let bg = [255, 255, 255];
+          for (const node of chain.reverse()) {
+            const c = parseRgba(getComputedStyle(node).backgroundColor);
+            if (c.a > 0) bg = bg.map((v, i) => v * (1 - c.a) + c.rgb[i] * c.a);
+          }
+          return bg;
+        };
+        const pills = [...document.querySelectorAll("td.cc-grade-cell > span")];
+        if (pills.length) {
+          let minRatio = Infinity;
+          let worst = "";
+          for (const pill of pills) {
+            const fg = parseRgba(getComputedStyle(pill).color).rgb;
+            const bg = compositeBg(pill);
+            const l1 = lum(fg);
+            const l2 = lum(bg);
+            const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            if (ratio < minRatio) {
+              minRatio = ratio;
+              worst = `${pill.textContent.trim()}=${ratio.toFixed(2)}`;
+            }
+          }
+          check(minRatio >= 4.5, "result grade pills meet WCAG AA contrast (>= 4.5)", `min=${minRatio.toFixed(2)} (${worst})`);
+        }
+      }
+    }
+
+    // 4. Overlay-collision check: visible interactive controls in viewport must not be blocked by fixed overlays.
+    const controls = [...document.querySelectorAll('select, button, input:not([type="hidden"]), a[href]')]
+      .filter((el) => {
+        if (el.closest("#header, #uims_sidebar") || el.hidden || el.disabled) return false;
+        const style = getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden" || style.opacity === "0") return false;
+        const r = el.getBoundingClientRect();
+        return r.width >= 10 && r.height >= 10 && r.top >= 76 && r.left >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight - 4;
+      })
+      .slice(0, 12);
+    let blocked = "";
+    for (const ctrl of controls) {
+      const r = ctrl.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const top = document.elementsFromPoint(cx, cy)[0];
+      if (top && top !== ctrl && !ctrl.contains(top) && !top.contains(ctrl)) {
+        blocked = `${ctrl.tagName.toLowerCase()}#${ctrl.id || ctrl.className} covered by ${top.tagName.toLowerCase()}#${top.id || top.className}`;
+        break;
+      }
+    }
+    check(!blocked, "interactive controls unblocked by fixed overlays", blocked);
+
+    return out;
+  }, opts);
+
+  for (const item of report) record(item.ok, `${tag}: ${item.label}`, item.detail);
+}
 
 async function auditPortal(browserName, outDir) {
   const pkg = path.join(ROOT, `outputs/cuims-clear-${browserName}`);
@@ -552,15 +992,41 @@ async function auditPortal(browserName, outDir) {
 }`,
   );
 
-  const resultHtml = readFileSync(path.join(ROOT, "tests/fixtures/cuims/result.html"), "utf8");
+  const rawResultHtml = readFileSync(path.join(ROOT, "tests/fixtures/cuims/result.html"), "utf8");
+  const resultHtml = wrapCuimsPage(rawResultHtml);
+
+  // Staged/partial result: SGPA : 0.00, stale prior lblCGPA (7.78), pending RL & blank, detained E.
+  const stagedResultHtml = wrapCuimsPage(
+    rawResultHtml
+      .replace("8.28</span>", "7.78</span>")
+      .replace("SGPA : 8.78", "SGPA : 0.00")
+      .replace(">A+</span>", ">RL</span>")
+      .replace(">B+</span>", ">E</span>")
+      .replace(">Qualified</span>", "></span>"),
+  );
+
+  // Single-semester result: Sem 1 only -> 2-zone hero without .has-bars.
+  const singleResultHtml = wrapCuimsPage(
+    rawResultHtml
+      .replace("8.28</span>", "7.78</span>")
+      .replace(/<tr><td>\s*<div id="ContentPlaceHolder1_wucResult1_dlResult_div_sticky_0"[\s\S]*?<\/tbody><\/table><\/div>\s*<\/td><\/tr>/, ""),
+  );
+
   const rawMarksHtml = readFileSync(path.join(ROOT, "tests/fixtures/cuims/marks-current.html"), "utf8");
   // On live CUIMS, jQuery UI decorates #accordion headers with .ui-accordion-header.
-  const marksHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Marks View</title></head><body><div class="inner-wrapper">${rawMarksHtml.replace(/<h3>/gi, '<h3 class="ui-accordion-header">')}</div></body></html>`;
+  const marksHtml = wrapCuimsPage(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Marks View</title></head><body><div class="inner-wrapper">${rawMarksHtml.replace(/<h3>/gi, '<h3 class="ui-accordion-header">')}</div></body></html>`);
+
   const fixtures = {
     "/result.aspx": resultHtml,
+    "/result.aspx?case=staged": stagedResultHtml,
+    "/result.aspx?case=single": singleResultHtml,
     "/frmStudentMarksView.aspx": marksHtml,
     "/frmMyTimeTable.aspx": TIMETABLE_FIXTURE,
+    "/frmStudentDatesheet.aspx": DATESHEET_FIXTURE,
+    "/StudentHome.aspx": HOME_FIXTURE,
+    "/": LOGIN_FIXTURE,
     "/my/courses.php": LMS_FIXTURE,
+    "/course/view.php": LMS_COURSE_FIXTURE,
   };
 
   const browser = await launchBrowser(browserName, { profileDir });
@@ -583,8 +1049,9 @@ async function auditPortal(browserName, outDir) {
     page.on("request", async (req) => {
       try {
         const url = new URL(req.url());
-        if ((url.origin === "https://students.cuchd.in" || url.origin === "https://lms.cuchd.in") && fixtures[url.pathname]) {
-          await req.respond({ status: 200, contentType: "text/html; charset=utf-8", body: fixtures[url.pathname] });
+        const key = `${url.pathname}${url.search}`;
+        if ((url.origin === "https://students.cuchd.in" || url.origin === "https://lms.cuchd.in") && (fixtures[key] || fixtures[url.pathname])) {
+          await req.respond({ status: 200, contentType: "text/html; charset=utf-8", body: fixtures[key] || fixtures[url.pathname] });
         } else {
           await req.respond({ status: 204, body: "" });
         }
@@ -600,7 +1067,7 @@ async function auditPortal(browserName, outDir) {
     const shotDir = path.join(outDir, browserName);
     mkdirSync(shotDir, { recursive: true });
 
-    // Seed theme on first portal load, then audit result, marks, timetable, LMS across themes.
+    // Seed theme on first portal load.
     await page.goto("https://students.cuchd.in/result.aspx", { waitUntil: "domcontentloaded" });
     await page.waitForSelector(".cc-res-hero", { timeout: 10_000 });
 
@@ -608,9 +1075,15 @@ async function auditPortal(browserName, outDir) {
       ["clear", ""],
       ["st-moritz", "alpine"],
       ["nutcracker", "nutcracker"],
+      ["last-bench", "chalk"],
+      ["founders-black", "black"],
+      ["tokyo-night", ""],
     ];
+
     for (const [themeId, sig] of themeSpecs) {
-      await setExt({ theme: themeId, themeCuims: true, cuimsTidy: true, lmsClear: true });
+      await setExt({ theme: themeId, themeCuims: true, cuimsTidy: true, lmsClear: true, themeMotion: true });
+
+      // 1. Standard 2-sem Result page + full geometry/balance/contrast/overlay checks.
       await page.goto("https://students.cuchd.in/result.aspx", { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cc-res-hero", { timeout: 10_000 });
       await page.waitForFunction((expected) => (document.documentElement.dataset.ccSignature || "") === expected, { timeout: 8_000 }, sig);
@@ -618,26 +1091,27 @@ async function auditPortal(browserName, outDir) {
         hero: document.querySelector(".cc-res-hero")?.textContent || "",
         targets: document.querySelectorAll(".cc-res-targets li").length,
         gradeCells: document.querySelectorAll("td.cc-grade-cell").length,
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       }));
       record(resCheck.hero.includes("8.78") && resCheck.targets === 4 && resCheck.gradeCells >= 4, `portal result (${themeId}): hero, targets & grade cells`);
-      record(resCheck.overflow <= 2, `portal result (${themeId}): no horizontal overflow`, `overflow=${resCheck.overflow}`);
-      if (sig) await page.screenshot({ path: path.join(shotDir, `portal-result-${themeId}.png`) });
+      await scanPortalGlitches(page, `portal result (${themeId})`, record, { expectResult: true, expectBars: true, expectedCgpa: "8.28" });
+      if (sig === "alpine" || sig === "nutcracker") await page.screenshot({ path: path.join(shotDir, `portal-result-${themeId}.png`) });
 
-      // Marks View
+      // 2. Marks View.
       await page.goto("https://students.cuchd.in/frmStudentMarksView.aspx", { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cc-mk-hero", { timeout: 10_000 });
       const mkTiles = await page.$$eval(".cc-mk-subject", (nodes) => nodes.length);
       record(mkTiles >= 4, `portal marks (${themeId}): summary hero + ${mkTiles} tiles`);
+      await scanPortalGlitches(page, `portal marks (${themeId})`, record);
       if (themeId === "nutcracker") await page.screenshot({ path: path.join(shotDir, `portal-marks-${themeId}.png`) });
 
-      // My Time Table
+      // 3. My Time Table.
       await page.goto("https://students.cuchd.in/frmMyTimeTable.aspx", { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cc-tt-grid", { timeout: 10_000 });
       const ttCards = await page.$$eval(".cc-class", (nodes) => nodes.length);
       record(ttCards >= 3, `portal timetable (${themeId}): ${ttCards} classes rendered`);
+      await scanPortalGlitches(page, `portal timetable (${themeId})`, record);
 
-      // LMS Courses
+      // 4. LMS Courses.
       await page.goto("https://lms.cuchd.in/my/courses.php", { waitUntil: "domcontentloaded" });
       await page.waitForSelector(".cc-course-list", { timeout: 10_000 });
       const lmsState = await page.evaluate(() => ({
@@ -647,6 +1121,67 @@ async function auditPortal(browserName, outDir) {
       record(lmsState.rows === 2 && lmsState.sig === sig, `portal LMS (${themeId}): paired rows & signature`, JSON.stringify(lmsState));
       if (themeId === "st-moritz") await page.screenshot({ path: path.join(shotDir, `portal-lms-${themeId}.png`) });
     }
+
+    // Expanded portal fixtures across representative light & dark signature themes.
+    for (const [themeId, sig] of [["st-moritz", "alpine"], ["founders-black", "black"]]) {
+      await setExt({ theme: themeId, themeCuims: true, cuimsTidy: true, lmsClear: true, themeMotion: true });
+
+      // Staged/partial result.aspx.
+      await page.goto("https://students.cuchd.in/result.aspx?case=staged", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".cc-res-hero", { timeout: 10_000 });
+      const stagedInfo = await page.evaluate(() => ({
+        label: document.querySelector(".cc-res-cgpa .cc-mk-label")?.textContent || "",
+        semText: document.querySelector(".cc-res-sem")?.textContent || "",
+      }));
+      record(/Provisional CGPA/i.test(stagedInfo.label) && /pending/.test(stagedInfo.semText) && /reappear/.test(stagedInfo.semText), `portal staged result (${themeId}): provisional CGPA, pending & reappear`, JSON.stringify(stagedInfo));
+      await scanPortalGlitches(page, `portal staged result (${themeId})`, record, { expectResult: true, expectBars: true });
+
+      // Single-semester result.aspx (2-zone hero, no bars).
+      await page.goto("https://students.cuchd.in/result.aspx?case=single", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".cc-res-hero", { timeout: 10_000 });
+      await scanPortalGlitches(page, `portal single-sem result (${themeId})`, record, { expectResult: true, expectBars: false, expectedCgpa: "7.78" });
+
+      // Date Sheet.
+      await page.goto("https://students.cuchd.in/frmStudentDatesheet.aspx", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector(".cc-ds-exam", { timeout: 10_000 });
+      const dsExams = await page.$$eval(".cc-ds-exam", (nodes) => nodes.length);
+      record(dsExams === 2, `portal datesheet (${themeId}): ${dsExams} upcoming exams rendered`);
+      await scanPortalGlitches(page, `portal datesheet (${themeId})`, record);
+
+      // StudentHome.
+      await page.goto("https://students.cuchd.in/StudentHome.aspx", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#div-subject-details td.cc-att-pct", { timeout: 10_000 });
+      const homePct = await page.evaluate(() => ({
+        ok: document.querySelectorAll("#div-subject-details td.is-ok").length,
+        low: document.querySelectorAll("#div-subject-details td.is-low").length,
+      }));
+      record(homePct.ok === 1 && homePct.low === 1, `portal StudentHome (${themeId}): attendance tones applied`, JSON.stringify(homePct));
+      await scanPortalGlitches(page, `portal StudentHome (${themeId})`, record);
+
+      // Login page /.
+      await page.goto("https://students.cuchd.in/", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#txtUserId", { timeout: 10_000 });
+      const loginOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      record(loginOverflow <= 2, `portal login (${themeId}): clean layout, no overflow`, `overflow=${loginOverflow}`);
+
+      // LMS /course/view.php.
+      await page.goto("https://lms.cuchd.in/course/view.php?id=101", { waitUntil: "domcontentloaded" });
+      await page.waitForFunction((expected) => (document.documentElement.dataset.ccSignature || "") === expected, { timeout: 8_000 }, sig);
+      const courseOverflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      record(courseOverflow <= 2, `portal LMS course view (${themeId}): signature applied & no overflow`, `overflow=${courseOverflow}`);
+    }
+
+    // Responsive 640px narrow viewport pass on result.aspx and Timetable.
+    await page.setViewport({ width: 640, height: 820, deviceScaleFactor: 2 });
+    await setExt({ theme: "st-moritz", themeCuims: true, cuimsTidy: true });
+    await page.goto("https://students.cuchd.in/result.aspx", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".cc-res-hero", { timeout: 10_000 });
+    await scanPortalGlitches(page, "portal result responsive-640 (st-moritz)", record, { expectResult: true, expectBars: true, expectedCgpa: "8.28" });
+
+    await page.goto("https://students.cuchd.in/frmMyTimeTable.aspx", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(".cc-tt-grid", { timeout: 10_000 });
+    await scanPortalGlitches(page, "portal timetable responsive-640 (st-moritz)", record);
+    await page.setViewport({ width: 1280, height: 820, deviceScaleFactor: 2 });
 
     // Verify cuimsTidy: false hides .cc-res cleanly.
     await page.goto("https://students.cuchd.in/result.aspx", { waitUntil: "domcontentloaded" });

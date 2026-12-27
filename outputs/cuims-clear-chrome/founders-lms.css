@@ -19,7 +19,6 @@ html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body.cc-lms
   z-index: 2147483000;
   pointer-events: none;
   background-image: var(--f-grain);
-  mix-blend-mode: multiply;
 }
 
 html:is([data-cc-signature="founders"], [data-cc-signature="black"]) #cc-toolbar .cc-brand,
@@ -94,6 +93,11 @@ html[data-cc-signature="black"] {
   --f-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95  0 0 0 0 .9  0 0 0 0 .8  0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-html[data-cc-signature="black"] body.cc-lms::after {
-  mix-blend-mode: screen;
+@media print {
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body.cc-lms::before,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) body.cc-lms::after,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) #cc-toolbar::before,
+  html:is([data-cc-signature="founders"], [data-cc-signature="black"]) #cc-toolbar::after {
+    display: none !important;
+  }
 }

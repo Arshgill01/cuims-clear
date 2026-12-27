@@ -66,8 +66,9 @@ function markTabIntent() {
 
 async function openLms(hint) {
   const lmsTabs = await chrome.tabs.query({ url: "https://lms.cuchd.in/*" });
-  if (lmsTabs[0]?.id) {
-    await focusTab(lmsTabs[0]);
+  const existing = lmsTabs.find((tab) => tab?.id && !/^https:\/\/lms\.cuchd\.in\/login\//i.test(tabUrl(tab)));
+  if (existing) {
+    await focusTab(existing);
     return { via: "existing" };
   }
   const tab = await resolveTab(hint);

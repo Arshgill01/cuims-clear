@@ -1,11 +1,12 @@
 /* ---- Nutcracker Suite ----
    Drosselmeier's Christmas Eve clockwork toyshop and gilded opera box:
    - canvas: restful Hussar Prussian teal with brass-riveted cabinet cards;
-   - rail: oiled walnut music-box cabinet with brass cylinder pins, porcelain
-     drumhead mark, watch-dial tab medallions and a 24-tooth spun-brass gear
-     around the active scarlet tab;
-   - hero: gilded crimson opera velvet topped by a 4px gold proscenium valance,
-     rotating brass escapement gears and drifting warm stage snow dust;
+   - rail: oiled walnut music-box cabinet with brass cylinder pins, rotating
+     brass escapement wheel, warm stage snow, porcelain drumhead mark,
+     watch-dial tab medallions and a 24-tooth spun-brass gear around the active
+     scarlet tab;
+   - hero: gilded crimson opera velvet topped by a gold proscenium valance,
+     corner-tucked turning brass escapement gear and drifting warm stage snow;
    - meters: fluted brass music-box comb rulings.
    Everything is scoped to html[data-signature="nutcracker"] (themes.js sets it),
    except the picker's own preview card. */
@@ -16,9 +17,9 @@ html[data-signature="nutcracker"] {
   --n-dial: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='32' viewBox='0 0 36 32'%3E%3Ccircle cx='18' cy='16' r='13.5' fill='%23162a36' stroke='%23d9a843' stroke-opacity='.5' stroke-width='1.1'/%3E%3Ccircle cx='18' cy='16' r='11' fill='none' stroke='%23d9a843' stroke-opacity='.28' stroke-width='.7' stroke-dasharray='1.5 2.4'/%3E%3C/svg%3E");
   --n-gear-on: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='38' height='32' viewBox='0 0 38 32'%3E%3Ccircle cx='19' cy='16' r='14.5' fill='none' stroke='%23f3cb68' stroke-width='2.1' stroke-dasharray='2.5 2'/%3E%3Ccircle cx='19' cy='16' r='12' fill='%23c9382e' stroke='%23f3cb68' stroke-width='1.15'/%3E%3C/svg%3E");
   --n-braid: repeating-linear-gradient(-45deg, #c9382e 0 6px, #f3cb68 6px 9px, #152a36 9px 14px, #f3cb68 14px 17px);
-  --n-valance: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='96' viewBox='0 0 340 96' preserveAspectRatio='xMaxYMin slice'%3E%3Cpath d='M0 0 H340 V5.5 Q320 10.5 300 5.5 Q280 10.5 260 5.5 Q240 10.5 220 5.5 Q200 10.5 180 5.5 Q160 10.5 140 5.5 Q120 10.5 100 5.5 Q80 10.5 60 5.5 Q40 10.5 20 5.5 Q10 8.5 0 5.5 Z' fill='%2322070a' fill-opacity='.72'/%3E%3Cpath d='M0 5.5 Q10 8.5 20 5.5 Q40 10.5 60 5.5 Q80 10.5 100 5.5 Q120 10.5 140 5.5 Q160 10.5 180 5.5 Q200 10.5 220 5.5 Q240 10.5 260 5.5 Q280 10.5 300 5.5 Q320 10.5 340 5.5' fill='none' stroke='%23f3cb68' stroke-opacity='.5' stroke-width='1'/%3E%3Cg transform='translate(248, 60)' stroke='%23f3cb68' fill='none' stroke-opacity='.22'%3E%3Ccircle r='17' stroke-width='2' stroke-dasharray='3.4 2.8'/%3E%3Ccircle r='13' stroke-width='1'/%3E%3Ccircle r='5' stroke-width='.9'/%3E%3Cline x1='-13' y1='0' x2='13' y2='0' stroke-width='.8'/%3E%3Cline x1='0' y1='-13' x2='0' y2='13' stroke-width='.8'/%3E%3Ccircle r='2.2' fill='%23f3cb68' fill-opacity='.32'/%3E%3C/g%3E%3C/svg%3E");
-  --n-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='-32 -32 64 64'%3E%3Cg stroke='%23f3cb68' fill='none' stroke-opacity='.27'%3E%3Ccircle r='28' stroke-width='2.2' stroke-dasharray='4 3.3'/%3E%3Ccircle r='23' stroke-width='1.1'/%3E%3Ccircle r='9' stroke-width='1'/%3E%3Cline x1='0' y1='-23' x2='0' y2='23' stroke-width='.9'/%3E%3Cline x1='-23' y1='0' x2='23' y2='0' stroke-width='.9'/%3E%3Cline x1='-16' y1='-16' x2='16' y2='16' stroke-width='.8'/%3E%3Cline x1='16' y1='-16' x2='-16' y2='16' stroke-width='.8'/%3E%3Ccircle r='3' fill='%23f3cb68' fill-opacity='.36'/%3E%3C/g%3E%3C/svg%3E");
-  --n-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='140' viewBox='0 0 160 140'%3E%3Cg fill='%23f8e7bc'%3E%3Ccircle cx='28' cy='24' r='1.1' opacity='.44'/%3E%3Ccircle cx='86' cy='46' r='.95' opacity='.38'/%3E%3Ccircle cx='138' cy='22' r='1.15' opacity='.46'/%3E%3Ccircle cx='54' cy='102' r='1' opacity='.38'/%3E%3Ccircle cx='118' cy='112' r='.9' opacity='.36'/%3E%3C/g%3E%3C/svg%3E");
+  --n-valance: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='340' height='14' viewBox='0 0 340 14' preserveAspectRatio='none'%3E%3Cpath d='M0 0 H340 V5.5 Q320 10.5 300 5.5 Q280 10.5 260 5.5 Q240 10.5 220 5.5 Q200 10.5 180 5.5 Q160 10.5 140 5.5 Q120 10.5 100 5.5 Q80 10.5 60 5.5 Q40 10.5 20 5.5 Q10 8.5 0 5.5 Z' fill='%2322070a' fill-opacity='.72'/%3E%3Cpath d='M0 5.5 Q10 8.5 20 5.5 Q40 10.5 60 5.5 Q80 10.5 100 5.5 Q120 10.5 140 5.5 Q160 10.5 180 5.5 Q200 10.5 220 5.5 Q240 10.5 260 5.5 Q280 10.5 300 5.5 Q320 10.5 340 5.5' fill='none' stroke='%23f3cb68' stroke-opacity='.5' stroke-width='1'/%3E%3C/svg%3E");
+  --n-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64' viewBox='-32 -32 64 64'%3E%3Cg stroke='%23f3cb68' fill='none' stroke-opacity='.9'%3E%3Ccircle r='28' stroke-width='2.2' stroke-dasharray='4 3.3'/%3E%3Ccircle r='23' stroke-width='1.1'/%3E%3Ccircle r='9' stroke-width='1'/%3E%3Cline x1='0' y1='-23' x2='0' y2='23' stroke-width='.9'/%3E%3Cline x1='-23' y1='0' x2='23' y2='0' stroke-width='.9'/%3E%3Cline x1='-16' y1='-16' x2='16' y2='16' stroke-width='.8'/%3E%3Cline x1='16' y1='-16' x2='-16' y2='16' stroke-width='.8'/%3E%3Ccircle r='3' fill='%23f3cb68'/%3E%3C/g%3E%3C/svg%3E");
+  --n-snow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cg fill='%23f8e7bc'%3E%3Ccircle cx='22' cy='20' r='1.4' opacity='.58'/%3E%3Ccircle cx='66' cy='44' r='1' opacity='.46'/%3E%3Ccircle cx='118' cy='18' r='1.6' opacity='.62'/%3E%3Ccircle cx='146' cy='58' r='1.1' opacity='.48'/%3E%3Ccircle cx='42' cy='86' r='1.2' opacity='.52'/%3E%3Ccircle cx='92' cy='76' r='1.5' opacity='.58'/%3E%3Ccircle cx='134' cy='102' r='1' opacity='.44'/%3E%3Ccircle cx='18' cy='132' r='1.3' opacity='.54'/%3E%3Ccircle cx='74' cy='128' r='1.6' opacity='.6'/%3E%3Ccircle cx='120' cy='146' r='1.1' opacity='.46'/%3E%3C/g%3E%3C/svg%3E");
 }
 
 html[data-signature="nutcracker"] body {
@@ -30,10 +31,45 @@ html[data-signature="nutcracker"] body {
 /* ---- Oiled walnut & brass music-box cabinet rail ---- */
 
 html[data-signature="nutcracker"] .rail {
+  position: relative;
+  overflow: hidden;
+  contain: layout paint;
   border-right: 1.5px solid #96722d;
   background:
     var(--n-pins) calc(100% - 2px) 0 / 10px 30px repeat-y,
     linear-gradient(90deg, #160e0c 0%, #241713 62%, #19100d 100%);
+}
+
+html[data-signature="nutcracker"] .rail > * {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-signature="nutcracker"] .rail::before {
+  content: "";
+  position: absolute;
+  top: -160px;
+  right: -160px;
+  bottom: 0;
+  left: 0;
+  z-index: 0;
+  background: var(--n-snow) 0 0 / 160px 160px repeat;
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+html[data-signature="nutcracker"] .rail::after {
+  content: "";
+  position: absolute;
+  bottom: -14px;
+  left: 50%;
+  z-index: 0;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  background: var(--n-gear) center / contain no-repeat;
+  opacity: 0.24;
+  pointer-events: none;
 }
 
 html[data-signature="nutcracker"] .rail-tabs {
@@ -130,9 +166,14 @@ html[data-signature="nutcracker"] .lms-open-link {
   box-shadow: none;
 }
 
+html[data-signature="nutcracker"] .lms-open-link:hover {
+  border-color: rgb(243 203 104 / 75%);
+  background: #1d3f50;
+}
+
 /* ---- Brass-riveted cabinet cards & music-box comb meters ---- */
 
-html[data-signature="nutcracker"] :is(.overall, .course, .fc-card, .leave, .summary, .club-card, .gpa-teaser) {
+html[data-signature="nutcracker"] :is(.overall, .course, .fc-card, .fc-subject, .leave, .summary, .club-card:not(.receipt-card):not(.wrapped-card), .gpa-teaser, .due-item:not(.is-late), .rs-envelope, .mk-skills):not(.tone-tight):not(.tone-low) {
   border-color: rgb(217 168 67 / 34%);
   background-image:
     radial-gradient(circle 1.3px at 6px 6px, rgb(243 203 104 / 55%) 95%, transparent),
@@ -141,9 +182,12 @@ html[data-signature="nutcracker"] :is(.overall, .course, .fc-card, .leave, .summ
     radial-gradient(circle 1.3px at calc(100% - 6px) calc(100% - 6px), rgb(243 203 104 / 55%) 95%, transparent);
 }
 
-html[data-signature="nutcracker"] .meter-fill,
-html[data-signature="nutcracker"] .mk-sem-bar {
+html[data-signature="nutcracker"] .meter-fill {
   background-image: repeating-linear-gradient(90deg, rgb(255 245 212 / 36%) 0 1.5px, transparent 1.5px 5px);
+}
+
+html[data-signature="nutcracker"] .mk-sem-bar {
+  background-image: repeating-linear-gradient(180deg, rgb(255 245 212 / 36%) 0 1.5px, transparent 1.5px 5px);
 }
 
 html[data-signature="nutcracker"] :is(input[type="text"], input[type="password"], .settings-select, .gpa-grade) {
@@ -157,7 +201,7 @@ html[data-signature="nutcracker"] .fc-hero {
   background:
     radial-gradient(46% 42% at 88% 22%, rgb(45 11 15 / 82%), transparent 72%),
     radial-gradient(28% 36% at 92% 62%, rgb(43 10 14 / 72%), transparent 74%),
-    var(--n-valance) right top / 100% 96px no-repeat,
+    var(--n-valance) right top / 100% 14px no-repeat,
     linear-gradient(160deg, #4b151b 0%, #2b0a0e 100%);
   box-shadow: inset 0 0 0 1.2px rgb(243 203 104 / 48%), 0 6px 16px rgb(0 0 0 / 38%);
 }
@@ -167,19 +211,19 @@ html[data-signature="nutcracker"] .fc-hero > * {
   z-index: 2;
 }
 
-/* Main brass escapement gear tucked cleanly in the upper-center-right gap. */
+/* Upper-center brass escapement gear, clear of .fc-big and .fc-verdict. */
 html[data-signature="nutcracker"] .fc-hero::before {
   content: "";
   position: absolute;
-  top: 20px;
-  right: 118px;
+  top: 16px;
+  right: 126px;
   z-index: 1;
-  width: 60px;
-  height: 60px;
+  width: 42px;
+  height: 42px;
   background: var(--n-gear) center / contain no-repeat;
   color: transparent;
   font-size: 0;
-  opacity: 1;
+  opacity: 0.22;
   pointer-events: none;
 }
 
@@ -187,24 +231,49 @@ html[data-signature="nutcracker"] .fc-hero::before {
 html[data-signature="nutcracker"] .fc-hero::after {
   content: "";
   position: absolute;
-  inset: -140px;
+  top: -160px;
+  right: -160px;
+  bottom: 0;
+  left: 0;
   z-index: 1;
-  background-image: var(--n-snow);
-  opacity: 0.72;
+  background: var(--n-snow) 0 0 / 160px 160px repeat;
+  opacity: 0.62;
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: no-preference) {
+@media (max-width: 390px) {
   html[data-signature="nutcracker"] .fc-hero::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-signature="nutcracker"]:not([data-motion="off"]) .rail::before {
+    animation: n-snow 18s linear infinite;
+  }
+
+  html[data-signature="nutcracker"]:not([data-motion="off"]) .rail::after {
+    animation: n-gear 48s linear infinite;
+  }
+
+  html[data-signature="nutcracker"]:not([data-motion="off"]) .fc-hero::before {
     animation: n-gear 30s linear infinite;
   }
 
-  html[data-signature="nutcracker"] .fc-hero::after {
-    animation: n-snow 19s linear infinite;
+  html[data-signature="nutcracker"]:not([data-motion="off"]) .fc-hero::after {
+    animation: n-snow 18s linear infinite;
   }
 
-  html[data-signature="nutcracker"] .fc-hero:not(.gpa-hero) .fc-big {
+  html[data-signature="nutcracker"]:not([data-motion="off"]) .fc-hero:not(.gpa-hero) .fc-big {
     animation: n-reveal 420ms cubic-bezier(0.22, 0.85, 0.3, 1) both;
+  }
+
+  .theme-card[data-signature="nutcracker"]:is(:hover, [aria-checked="true"]) .theme-preview::before {
+    animation: n-gear 14s linear infinite;
+  }
+
+  html[data-signature="nutcracker"][data-motion="off"] .theme-card[data-signature="nutcracker"] .theme-preview::before {
+    animation: none;
   }
 
   @keyframes n-gear {
@@ -214,12 +283,12 @@ html[data-signature="nutcracker"] .fc-hero::after {
 
   @keyframes n-snow {
     from { transform: translate3d(0, 0, 0); }
-    to { transform: translate3d(-14px, 140px, 0); }
+    to { transform: translate3d(-160px, 160px, 0); }
   }
 
   @keyframes n-reveal {
-    from { opacity: 0.35; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0.35; transform: translate3d(0, 4px, 0); }
+    to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
 }
 
@@ -231,6 +300,18 @@ html[data-signature="nutcracker"] .fc-hero::after {
     #0e1d26;
   padding-top: 7px;
   box-shadow: inset 0 0 0 1px rgb(217 168 67 / 42%);
+}
+
+.theme-card[data-signature="nutcracker"] .theme-preview::before {
+  content: "";
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 18px;
+  height: 18px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-12 -12 24 24'%3E%3Cg stroke='%23f3cb68' fill='none'%3E%3Ccircle r='10' stroke-width='1.5' stroke-dasharray='2.5 2'/%3E%3Ccircle r='7' stroke-width='.8'/%3E%3Cline x1='0' y1='-7' x2='0' y2='7' stroke-width='.7'/%3E%3Cline x1='-7' y1='0' x2='7' y2='0' stroke-width='.7'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.38;
+  pointer-events: none;
 }
 
 .theme-card[data-signature="nutcracker"] .theme-preview-mark {

@@ -6,6 +6,8 @@
 (function (root) {
   const STORE_KEY = "theme";
   const MIRROR_KEY = "cuims-clear:theme";
+  const MOTION_KEY = "themeMotion";
+  const MOTION_MIRROR = "cuimsClear.themeMotion";
   const DEFAULT = "clear";
 
   // canvas: page, surface: cards, ink: text. good/warn/bad carry meaning.
@@ -592,6 +594,45 @@ html[data-cc-theme].cc-lms-pending{background:${t.canvas} !important}`;
     } catch {}
   }
 
+  function mirroredMotion() {
+    try {
+      return root.localStorage?.getItem(MOTION_MIRROR) !== "0";
+    } catch {
+      return true;
+    }
+  }
+
+  function mirrorMotion(on) {
+    try {
+      root.localStorage?.setItem(MOTION_MIRROR, on === false ? "0" : "1");
+    } catch {}
+  }
+
+  function applyMotionToPopup(doc, on) {
+    const dataset = doc?.documentElement?.dataset;
+    if (!dataset) return;
+    if (on === false) dataset.motion = "off";
+    else delete dataset.motion;
+  }
+
+  function applyMotionToPortal(doc, on) {
+    const dataset = doc?.documentElement?.dataset;
+    if (!dataset) return;
+    if (on === false) dataset.ccMotion = "off";
+    else delete dataset.ccMotion;
+  }
+
+  async function loadMotion() {
+    try {
+      const stored = await root.chrome.storage.local.get({ [MOTION_KEY]: true });
+      const on = stored?.[MOTION_KEY] !== false;
+      mirrorMotion(on);
+      return on;
+    } catch {
+      return mirroredMotion();
+    }
+  }
+
   async function load() {
     try {
       const stored = await root.chrome.storage.local.get({ [STORE_KEY]: DEFAULT });
@@ -626,15 +667,22 @@ html[data-cc-theme].cc-lms-pending{background:${t.canvas} !important}`;
   root.CuimsThemes = {
     DEFAULT,
     STORE_KEY,
+    MOTION_KEY,
+    MOTION_MIRROR,
     list: PALETTES.map(({ id, name, scheme, founders, signature, fresh }) => ({ id, name, scheme, founders: Boolean(founders), signature: signature || "", fresh: Boolean(fresh) })),
     tokens,
     contrast,
     applyToPopup,
+    applyMotionToPopup,
+    applyMotionToPortal,
     lmsCss,
     drawIcon,
     valid,
     mirrored,
+    mirroredMotion,
+    mirrorMotion,
     load,
+    loadMotion,
     save,
     onChange,
   };

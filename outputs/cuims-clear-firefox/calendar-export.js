@@ -97,19 +97,22 @@
   function classesIcs(classes, context = {}, now = new Date()) {
     const A = root.CuimsAttendance || {};
     const today = dayNumber(context.todayKey) ?? Math.floor((now.getTime() + IST_MIN * 60_000) / DAY_MS);
-    const last = A.lastTeachingDay?.(today, { calendar: context.calendar, exams: context.exams });
-    const until = last != null && last >= today ? last : today + 16 * 7;
+    const calCtx = { calendar: context.calendar, exams: context.exams };
+    const last = A.lastTeachingDay?.(today, calCtx);
+    const upcoming = last == null || last < today ? A.upcomingWindow?.(today, calCtx) : null;
+    const start = upcoming ? Math.max(today, upcoming.starts) : today;
+    const until = upcoming ? upcoming.lastDay : last != null && last >= today ? last : today + 16 * 7;
     const events = [];
     for (const item of classes || []) {
       // A credit CUIMS lists as a weekly class nobody attends.
       if (/\b(summer|industrial)\s+training\b|\binternship\b/i.test(item.title || "")) continue;
       const weekday = WEEKDAYS.indexOf(item.day);
       if (weekday < 0 || !(item.end > item.start)) continue;
-      // The first time this class meets from today on.
-      let first = today + ((weekday - new Date(today * DAY_MS).getUTCDay() + 7) % 7);
+      // The first time this class meets from start on.
+      let first = start + ((weekday - new Date(start * DAY_MS).getUTCDay() + 7) % 7);
       const skipped = [];
       for (let day = first; day <= until; day += 7) {
-        const reason = A.noClassReason?.(day, { calendar: context.calendar, exams: context.exams });
+        const reason = A.noClassReason?.(day, calCtx);
         if (reason && reason.kind !== "over") skipped.push(day);
       }
       while (skipped[0] === first) {

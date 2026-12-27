@@ -7,17 +7,17 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import { fakeCuims, memoryStorage, TIMETABLE_HTML, dateSheetPage } from "./fake-cuims.mjs";
 
-const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-client.js", "attendance-daemon.js", "attendance-view.js", "forecast-model.js"];
+const FILES = ["attendance-parse.js", "academic-calendar.js", "attendance-model.js", "attendance-client.js", "attendance-daemon.js", "attendance-view.js", "forecast-model.js", "calendar-export.js"];
 
 function load() {
   const context = vm.createContext({ URL, URLSearchParams, Headers, AbortSignal, TextEncoder, Intl, Date, Math, JSON, console, setTimeout });
   for (const name of FILES) {
     vm.runInContext(readFileSync(new URL(`../outputs/cuims-clear-firefox/${name}`, import.meta.url), "utf8"), context, { filename: name });
   }
-  return context.CuimsAttendance;
+  return { A: context.CuimsAttendance, X: context.CuimsCalendarExport };
 }
 
-const A = load();
+const { A, X } = load();
 const plain = (value) => JSON.parse(JSON.stringify(value));
 // 11:00 in Mohali on a given day.
 const at11 = (key) => Date.parse(`${key}T11:00:00+05:30`);
@@ -257,4 +257,38 @@ test("a sign-in's login steps never use up the page budget, and background sign-
   bg.advance(30 * 60_000);
   await bg.refresh();
   assert.equal(server.state.loginPosts, 1);
+});
+
+test("cross-semester sheetTests scoping: Odd-2026 MST-1 never masks Even-2027 MST-1", () => {
+  const oddOnly = [{ type: "MST-1", code: "24CST-302", day: "2026-08-25", time: "12:30" }];
+  // Even-2027 calendar IST-1 is 2027-02-08..2027-02-13.
+  assert.equal(A.noClassReason("2027-02-09", { calendar: "cu", exams: oddOnly })?.kind, "tests", "Odd-2026 MST-1 must not mask Even-2027 IST-1");
+  assert.equal(A.noClassReason("2026-08-25", { calendar: "cu", exams: oddOnly })?.kind, "tests");
+
+  // When Even-2027 also has its own MST-1 in a different week, each semester uses its own.
+  const both = [...oddOnly, { type: "MST-1", code: "24CST-401", day: "2027-02-17", time: "12:30" }];
+  assert.equal(A.noClassReason("2027-02-17", { calendar: "cu", exams: both })?.kind, "tests");
+  assert.equal(A.noClassReason("2027-02-09", { calendar: "cu", exams: both }), null);
+  assert.equal(A.noClassReason("2026-08-25", { calendar: "cu", exams: both })?.kind, "tests");
+});
+
+test("classesIcs on Dec 26, 2026 rolls cleanly into Even-2027 (2027-01-04..2027-04-23) with zero winter-break classes", () => {
+  const unfold = (text) => text.replace(/\r\n /g, "");
+  const exported = X.classesIcs(
+    [
+      { day: "mon", start: 570, end: 620, title: "Computer Networks", code: "24CST-302", kind: "L", room: "B1-101" },
+      { day: "sat", start: 600, end: 650, title: "Aptitude-III", code: "24TDT-312", kind: "L", room: "B1-102" },
+    ],
+    { todayKey: "2026-12-26", calendar: "cu", exams: [] },
+    new Date("2026-12-26T10:00:00Z"),
+  );
+  assert.ok(exported);
+  assert.equal(exported.until, "2027-04-23");
+  const text = unfold(exported.text);
+  // Monday class starts on Mon 4 Jan 2027; Saturday class starts on Sat 9 Jan 2027.
+  assert.match(text, /DTSTART;TZID=Asia\/Kolkata:20270104T093000/);
+  assert.match(text, /DTSTART;TZID=Asia\/Kolkata:20270109T100000/);
+  assert.match(text, /RRULE:FREQ=WEEKLY;UNTIL=20270423T182900Z/);
+  assert.doesNotMatch(text, /DTSTART;TZID=Asia\/Kolkata:202612/, "zero winter-break classes in Dec 2026");
+  assert.doesNotMatch(text, /DTSTART;TZID=Asia\/Kolkata:2027010[123]/, "zero winter-break classes before Jan 4");
 });

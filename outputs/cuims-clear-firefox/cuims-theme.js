@@ -42,6 +42,8 @@
   let cloakTimer = 0;
   // Only valid during one paint, after all originals have been read.
   let surfaces = null;
+  let parentColors = null;
+  const BENIGN_ROOT_CLASS = /^(loaded|modal-open|pace-done|pace-running|cc-)/;
 
   // ---- colour helpers ----
 
@@ -104,16 +106,18 @@
 
   // Solid fills become the theme's own surfaces or tones. Translucent ones
   // (glass panels, overlays) keep their see-through look in theme colours.
-  function mapBackground(color, t, el) {
+  function mapBackground(color, t, el, record) {
     if (!color || color.a < 0.05) return null;
     const kind = family(color);
     const { l } = hsl(color);
     const glass = color.a < 0.9;
-    if (el?.matches?.(FIELD)) {
+    const isField = record ? record.isField : Boolean(el?.matches?.(FIELD));
+    if (isField) {
       if (glass) return t.scheme === "dark" ? rgbaOf(t.ink, Math.min(0.14, color.a + 0.04)) : rgbaOf(t.surface, 0.85);
       return t.surface2;
     }
-    if (kind !== "neutral" && el?.matches?.(CONTROL)) return t.accent;
+    const isControl = record ? record.isControl : Boolean(el?.matches?.(CONTROL));
+    if (kind !== "neutral" && isControl) return t.accent;
     if (kind === "neutral") {
       if (glass) {
         if (l > 0.6) return rgbaOf(t.scheme === "dark" ? t.ink : t.surface, t.scheme === "dark" ? color.a : Math.max(color.a, 0.7));
@@ -148,7 +152,7 @@
     if (!color || color.a < 0.05) return null;
     const kind = family(color);
     if (kind !== "neutral") return { bad: t.bad, warn: t.warn, good: t.good, accent: t.accent }[kind];
-    if (color.a < 0.9) return rgbaOf(t.scheme === "dark" ? t.ink : t.ink, Math.min(0.25, color.a));
+    if (color.a < 0.9) return rgbaOf(t.ink, Math.min(0.25, color.a));
     return hsl(color).l > 0.6 ? t.line : t.lineStrong;
   }
 
@@ -219,13 +223,20 @@
         inline: EASE_PROPS.map((prop) => [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)]),
       });
     }
+    record.isField = Boolean(el.matches?.(FIELD));
+    record.isControl = Boolean(el.matches?.(CONTROL));
     record.borders = ["top", "right", "bottom", "left"].map((side) => parseFloat(cs.getPropertyValue(`border-${side}-width`)) > 0);
     // Text colour is inherited: if this element's colour is just what we
     // painted on its parent, its real original is the parent's original.
     const parent = el.parentElement;
     const parentRecord = parent && applied.has(parent) ? originals.get(parent) : null;
-    if (parentRecord && !el.style.getPropertyValue("color") && cs.color === getComputedStyle(parent).color) {
-      record.computed.color = parentRecord.computed.color;
+    if (parentRecord && !el.style.getPropertyValue("color")) {
+      let parentColor = parentColors?.get(parent);
+      if (parentColor === undefined) {
+        parentColor = getComputedStyle(parent).color;
+        parentColors?.set(parent, parentColor);
+      }
+      if (cs.color === parentColor) record.computed.color = parentRecord.computed.color;
     }
     // Tiny dark blocks with nothing inside are drawn glyphs (menu bars,
     // dots). Measured here, while only reading, so painting never forces a
@@ -260,7 +271,7 @@
       const node = path[index];
       const record = originals.get(node);
       const bg = record ? fillOf(record) : null;
-      const mapped = bg && bg.a >= 0.3 ? mapBackground(bg, t, node) : null;
+      const mapped = bg && bg.a >= 0.3 ? mapBackground(bg, t, node, record) : null;
       if (mapped) under = over(mapped, under);
       surfaces?.set(node, under);
     }
@@ -317,12 +328,13 @@
     const record = remember(el);
     ease(el);
     const original = fillOf(record);
-    const control = el.matches(CONTROL) && family(original || { r: 0, g: 0, b: 0, a: 0 }) !== "neutral";
-    let bg = mapBackground(original, t, el);
+    const control = record.isControl && family(original || { r: 0, g: 0, b: 0, a: 0 }) !== "neutral";
+    let bg = mapBackground(original, t, el, record);
     if (bg && record.glyph) bg = t.ink;
     if (washedImage(record.computed["background-image"], record.repeat)) set(el, "background-image", "none");
     set(el, "background-color", bg);
-    const under = bg ? over(bg, surfaceUnder(el.parentElement, t)) : surfaceUnder(el.parentElement, t);
+    const parentSurface = surfaceUnder(el.parentElement, t);
+    const under = bg ? over(bg, parentSurface) : parentSurface;
     if (control) {
       set(el, "color", t.accentInk);
       return;
@@ -351,13 +363,18 @@
     return true;
   }
 
+  function skipSubtree(node) {
+    const tag = node.tagName;
+    return SKIP.has(tag) || tag === "svg" || tag === "SVG" || Boolean(node.hasAttribute?.("data-cc-own")) || Boolean(node.id && node.id.startsWith("cuims-clear"));
+  }
+
   function elementsOf(root) {
     const nodes = [];
     if (!root || root.nodeType !== 1) return nodes;
+    if (skipSubtree(root) || root.closest?.("[data-cc-own], svg")) return nodes;
     if (eligible(root)) nodes.push(root);
-    if (SKIP.has(root.tagName)) return nodes;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
-      acceptNode: (node) => (SKIP.has(node.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+      acceptNode: (node) => (skipSubtree(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
     });
     for (let node = walker.nextNode(); node; node = walker.nextNode()) if (eligible(node)) nodes.push(node);
     return nodes;
@@ -380,11 +397,13 @@
     if (!nodes.length) return;
     quietly(() => {
       for (const node of nodes) unpaint(node);
-      for (const node of nodes) remember(node);
+      parentColors = new Map();
       surfaces = new WeakMap();
       try {
+        for (const node of nodes) remember(node);
         for (const node of nodes) paint(node);
       } finally {
+        parentColors = null;
         surfaces = null;
       }
     });
@@ -517,6 +536,15 @@ input::placeholder,textarea::placeholder{color:${t.muted} !important;opacity:1}`
     observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style"] });
   }
 
+  function onlyBenignRootClassChange(oldVal, newVal) {
+    const prev = new Set(String(oldVal || "").trim().split(/\s+/).filter(Boolean));
+    const next = new Set(String(newVal || "").trim().split(/\s+/).filter(Boolean));
+    let changed = false;
+    for (const cls of prev) if (!next.has(cls)) { changed = true; if (!BENIGN_ROOT_CLASS.test(cls)) return false; }
+    for (const cls of next) if (!prev.has(cls)) { changed = true; if (!BENIGN_ROOT_CLASS.test(cls)) return false; }
+    return changed;
+  }
+
   // Which subtrees the page changed in a way that can change colours.
   function handle(records) {
     // UpdatePanels remove entire trees. Strong maps must not keep those
@@ -545,8 +573,9 @@ input::placeholder,textarea::placeholder{color:${t.muted} !important;opacity:1}`
       // Rewritten with the same value (classList.remove of an absent class).
       if (record.oldValue === target.getAttribute(record.attributeName)) continue;
       if (target === document.body || target === document.documentElement) {
-        if (record.attributeName === "class") dirty.add(document.body);
-        else if (record.attributeName === "style") quietly(() => paintRoot(target));
+        if (record.attributeName === "class") {
+          if (!onlyBenignRootClassChange(record.oldValue, target.getAttribute("class"))) dirty.add(document.body);
+        } else if (record.attributeName === "style") quietly(() => paintRoot(target));
         continue;
       }
       if (record.attributeName === "class") dirty.add(target);
@@ -622,12 +651,11 @@ input::placeholder,textarea::placeholder{color:${t.muted} !important;opacity:1}`
     else firstPaint();
   }
 
-  document.addEventListener("load", onSheetLoad, true);
-  if (document.readyState === "loading") {
-    // Hidden until the stored choice arrives, so a stale local copy of the
-    // choice never shows; then until the first paint.
-    hold("choice");
-    document.addEventListener("DOMContentLoaded", firstPaint, { once: true });
+  function syncVisibility() {
+    const dataset = document.documentElement?.dataset;
+    if (!dataset) return;
+    if (document.hidden) dataset.ccPaused = "1";
+    else delete dataset.ccPaused;
   }
 
   // First frame from this site's copy of the choice; then the real one.
@@ -635,15 +663,30 @@ input::placeholder,textarea::placeholder{color:${t.muted} !important;opacity:1}`
   try {
     enabled = localStorage.getItem("cuims-clear:theme-cuims") !== "off";
   } catch {}
+  themes.applyMotionToPortal?.(document, themes.mirroredMotion?.() !== false);
+  syncVisibility();
+  document.addEventListener?.("visibilitychange", syncVisibility);
+
+  document.addEventListener("load", onSheetLoad, true);
+  if (document.readyState === "loading") {
+    // Hidden until the stored choice arrives, so a stale local copy of the
+    // choice never shows; then until the first paint. Default-theme users
+    // skip the cloak for instant First Contentful Paint.
+    if (current !== themes.DEFAULT && enabled) hold("choice");
+    document.addEventListener("DOMContentLoaded", firstPaint, { once: true });
+  }
   if (document.documentElement) apply(current, enabled);
 
-  chrome.storage.local.get({ [themes.STORE_KEY]: themes.DEFAULT, [ENABLED_KEY]: true }, (stored) => {
+  chrome.storage.local.get({ [themes.STORE_KEY]: themes.DEFAULT, [ENABLED_KEY]: true, [themes.MOTION_KEY]: true }, (stored) => {
     const id = themes.valid(stored[themes.STORE_KEY]);
     const on = stored[ENABLED_KEY] !== false;
+    const motion = stored?.[themes.MOTION_KEY] !== false;
     try {
       localStorage.setItem("cuims-clear:theme", id);
       localStorage.setItem("cuims-clear:theme-cuims", on ? "on" : "off");
     } catch {}
+    themes.mirrorMotion?.(motion);
+    themes.applyMotionToPortal?.(document, motion);
     if (id !== current || on !== enabled) {
       current = id;
       enabled = on;
@@ -653,7 +696,13 @@ input::placeholder,textarea::placeholder{color:${t.muted} !important;opacity:1}`
   });
 
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area !== "local" || !(changes[themes.STORE_KEY] || changes[ENABLED_KEY])) return;
+    if (area !== "local") return;
+    if (changes[themes.MOTION_KEY]) {
+      const motion = changes[themes.MOTION_KEY].newValue !== false;
+      themes.mirrorMotion?.(motion);
+      themes.applyMotionToPortal?.(document, motion);
+    }
+    if (!(changes[themes.STORE_KEY] || changes[ENABLED_KEY])) return;
     if (changes[themes.STORE_KEY]) current = themes.valid(changes[themes.STORE_KEY].newValue);
     if (changes[ENABLED_KEY]) enabled = changes[ENABLED_KEY].newValue !== false;
     try {

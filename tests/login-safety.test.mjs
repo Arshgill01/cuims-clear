@@ -43,12 +43,13 @@ function runtime(browser, { pageText = "", uidStep = false } = {}) {
     },
     querySelectorAll() { return []; },
   };
+  const storageWrites = [];
   const context = vm.createContext({
     document,
     location: { pathname: "/Login.aspx" },
     localStorage: storage,
     sessionStorage,
-    chrome: { storage: { onChanged: { addListener() {} } }, runtime: { sendMessage() {} } },
+    chrome: { storage: { onChanged: { addListener() {} }, local: { set(values) { storageWrites.push(values); } } }, runtime: { sendMessage() {} } },
     Event: class { constructor(type) { this.type = type; } },
     console,
   });
@@ -57,6 +58,7 @@ function runtime(browser, { pageText = "", uidStep = false } = {}) {
   return {
     call: (expression) => vm.runInContext(expression, context),
     storage,
+    storageWrites,
     body,
     uid,
     get nextClicks() { return nextClicks; },
@@ -127,4 +129,25 @@ for (const browser of ["chrome", "firefox"]) {
       assert.equal(app.call("detectPortalFailure()?.kind"), expected);
     });
   }
+
+  test(`${browser}: auto-submitted failure writes once to shared loginGuard.failures and BAD_PASSWORD sets rejectedUid`, () => {
+    const app = runtime(browser, { pageText: "Invalid captcha code. Please try again." });
+    app.call("settings.uid = '24BCS12345'; recordAutoSubmit(Date.now()); scanPortalFailureSignals(true)");
+    const guardWrites = () => app.storageWrites.filter((w) => w && "loginGuard" in w).map((w) => w.loginGuard);
+    assert.equal(guardWrites().length, 1);
+    assert.equal(guardWrites()[0].failures.length, 1);
+    assert.equal(guardWrites()[0].failures[0].by, "page");
+    assert.equal(guardWrites()[0].rejectedUid, "", "pure captcha error does not set rejectedUid");
+
+    // Re-scanning after a different captcha message for the SAME submit deduplicates via LAST_GUARDED_SUBMIT_KEY.
+    app.body.innerText = "Wrong captcha entered";
+    app.call("scanPortalFailureSignals(true)");
+    assert.equal(guardWrites().length, 1, "same submit does not double-append to loginGuard.failures");
+
+    // A BAD_PASSWORD rejection records rejectedUid on loginGuard.
+    app.body.innerText = "Invalid User Id or Password";
+    app.call("scanPortalFailureSignals(true)");
+    assert.equal(guardWrites().at(-1).rejectedUid, "24BCS12345");
+    assert.equal(guardWrites().at(-1).failures.length, 1, "still deduplicated for same submit");
+  });
 }

@@ -67,7 +67,7 @@
     const absent = /^ab(sent)?$/i.test(raw);
     const got = absent ? 0 : number(raw);
     if (max == null) return /^(?:[A-F][+-]?|[OPIX])$/i.test(raw) ? { grade: raw.toUpperCase() } : null;
-    if (max <= 0 || got == null) return null;
+    if (max <= 0 || got == null || got < 0) return null;
     return { name: label, max, got, absent };
   }
 
@@ -163,7 +163,7 @@
   // A subject read for display and averaging. `counts` says whether it goes
   // into the average; `reason` says why not.
   function scoreSubject(subject, options = {}) {
-    const items = (subject.items || []).filter((item) => item && item.max > 0 && Number.isFinite(item.got));
+    const items = (subject.items || []).filter((item) => item && item.max > 0 && Number.isFinite(item.got) && item.got >= 0);
     const known = planFor(subject, options);
     const scheme = planScheme(known);
     const weights = planWeights(items, scheme);
@@ -193,7 +193,7 @@
       plan: weights ? scheme : null,
       // A plan was read for the course (used or not).
       planKnown: Boolean(known),
-      counts: !reason,
+      counts: !reason && outOf > 0,
       reason,
     };
   }
@@ -344,43 +344,268 @@
   // ---- Result (result.aspx): grades, SGPA and CGPA ----
 
   // CU's ten-point letters. Checked against a real transcript: every
-  // semester's SGPA and the CGPA come out exactly with these.
-  const GRADE_POINTS = { O: 10, "A+": 10, A: 9, "B+": 8, B: 7, "C+": 6, C: 5, D: 4, P: 4, F: 0 };
+  // semester's SGPA and the CGPA come out exactly with these. E and I are
+  // CU's 0-point reappear/incomplete letters; Qualified carries no point.
+  const GRADE_POINTS = { O: 10, "A+": 10, A: 9, "B+": 8, B: 7, "C+": 6, C: 5, D: 4, P: 4, F: 0, E: 0, I: 0 };
+  const FAIL_GRADES = new Set(["AB", "ABSENT", "DETAINED", "DT", "FAIL", "UMC", "NC"]);
+  const PASS_GRADE_RE = /^(?:qualified|completed|satisfactory|exempted|pass(?:ed)?|s)$/i;
+  const PENDING_GRADE_RE = /^(?:-|-{2,3}|n\/?a|r\.?[la]\.?|rw|r|w)$|\b(?:await|pending|withheld|in\s*progress|under\s*process)\b/i;
 
   function gradePoints(grade) {
     const key = clean(grade).toUpperCase();
     return key in GRADE_POINTS ? GRADE_POINTS[key] : null;
   }
 
+  function gradeKind(grade) {
+    const key = clean(grade).toUpperCase();
+    if (!key) return "pending";
+    if (key in GRADE_POINTS) return "graded";
+    if (FAIL_GRADES.has(key)) return "fail";
+    if (PASS_GRADE_RE.test(key)) return "pass";
+    if (PENDING_GRADE_RE.test(key)) return "pending";
+    return "pending";
+  }
+
+  // Only accept an official SGPA/CGPA from CUIMS when it is in [0, 10] and
+  // not a 0.00 placeholder (0 is valid only when graded credits exist with 0
+  // grade points).
+  function validOfficialGpa(raw, points, gradedCr) {
+    if (raw == null || !Number.isFinite(raw) || raw < 0 || raw > 10) return null;
+    if (raw === 0 && !(gradedCr > 0 && points === 0)) return null;
+    return raw;
+  }
+
   // Each semester block: "Semester : 4  SGPA : 7.74", then a table of
   // subject code, name, credits and grade. CGPA sits above them.
   function parseResultPage(html) {
     const source = String(html || "");
-    const cgpa = number(text(source.match(/id="[^"]*_lblCGPA"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
-    const semesters = [];
+    const rawCgpa = number(text(source.match(/id="[^"]*_lblCGPA"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
+    const cgpa = rawCgpa != null && rawCgpa >= 0 && rawCgpa <= 10 ? rawCgpa : null;
+    const bySem = new Map();
+    const unnumbered = [];
     for (const part of source.split(/id="[^"]*dlResult_div_sticky_\d+"/i).slice(1)) {
       const sem = number(text(part.match(/_lblSem_\d+"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
-      const sgpa = number(part.match(/SGPA\s*:\s*([\d.]+)/i)?.[1] || "");
+      const headerText = text(`<div ${part.split(/<\/div>/i)[0]}`);
+      const rawSgpa = number(headerText.match(/SGPA\s*:\s*(-?[\d.]+)/i)?.[1] || "");
+      const sgpa = rawSgpa != null && rawSgpa >= 0 && rawSgpa <= 10 ? rawSgpa : null;
       const courses = [];
       for (const [, row] of part.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
         const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => text(cell[1]));
         if (cells.length < 4) continue;
-        const credits = number(cells[2]);
-        if (credits == null) continue;
-        courses.push({ code: cells[0].toUpperCase(), title: cells[1], credits, grade: cells[3] });
+        const code = cells[0].toUpperCase();
+        const title = cells[1];
+        if (!code && !title) continue;
+        if (/^(?:subject|course)\s*code$/i.test(code) && /^credits?$/i.test(cells[2])) continue;
+        const rawCredits = number(cells[2]);
+        const credits = rawCredits != null && rawCredits >= 0 ? rawCredits : null;
+        courses.push({ code, title, credits, grade: cells[3] });
       }
-      if (sem != null || courses.length) semesters.push({ sem, sgpa, courses });
+      if (sem == null && !courses.length) continue;
+      if (sem == null) {
+        unnumbered.push({ sem: null, sgpa, courses });
+        continue;
+      }
+      if (!bySem.has(sem)) {
+        // Deduplicate any repeated course code within the same block, keeping latest non-pending grade.
+        const deduped = [];
+        const indexByKey = new Map();
+        for (const course of courses) {
+          const k = codeKey(course.code) || nameKey(course.title);
+          if (k && indexByKey.has(k)) {
+            const idx = indexByKey.get(k);
+            const prev = deduped[idx];
+            const incomingPending = gradeKind(course.grade) === "pending";
+            deduped[idx] = {
+              code: course.code || prev.code,
+              title: course.title || prev.title,
+              credits: course.credits ?? prev.credits,
+              grade: !incomingPending || gradeKind(prev.grade) === "pending" ? course.grade : prev.grade,
+            };
+          } else {
+            if (k) indexByKey.set(k, deduped.length);
+            deduped.push(course);
+          }
+        }
+        bySem.set(sem, { sem, sgpa, courses: deduped, indexByKey });
+      } else {
+        const entry = bySem.get(sem);
+        let gradeChanged = false;
+        for (const course of courses) {
+          const k = codeKey(course.code) || nameKey(course.title);
+          if (k && entry.indexByKey.has(k)) {
+            const idx = entry.indexByKey.get(k);
+            const prev = entry.courses[idx];
+            const incomingPending = gradeKind(course.grade) === "pending";
+            const nextGrade = !incomingPending || gradeKind(prev.grade) === "pending" ? course.grade : prev.grade;
+            if (nextGrade !== prev.grade) gradeChanged = true;
+            entry.courses[idx] = {
+              code: course.code || prev.code,
+              title: course.title || prev.title,
+              credits: course.credits ?? prev.credits,
+              grade: nextGrade,
+            };
+          } else {
+            if (k) entry.indexByKey.set(k, entry.courses.length);
+            entry.courses.push(course);
+            if (gradeKind(course.grade) !== "pending") gradeChanged = true;
+          }
+        }
+        if (sgpa != null && sgpa > 0) entry.sgpa = sgpa;
+        else if (gradeChanged) entry.sgpa = null;
+        else if (entry.sgpa == null && sgpa != null) entry.sgpa = sgpa;
+      }
     }
-    return { cgpa, semesters: semesters.sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0)) };
+    const semesters = [
+      ...[...bySem.values()].map(({ sem, sgpa, courses }) => ({ sem, sgpa, courses })),
+      ...unnumbered,
+    ].sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0));
+    return { cgpa, semesters };
   }
 
   // Credits that carry a grade point ("Qualified" and the like do not).
   function gradedCredits(courses) {
-    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+    return (courses || []).reduce((sum, course) => {
+      const cr = course?.credits;
+      return gradePoints(course?.grade) != null && cr != null && cr > 0 ? sum + cr : sum;
+    }, 0);
   }
 
   function pointsOf(courses) {
-    return (courses || []).reduce((sum, course) => sum + (gradePoints(course.grade) ?? 0) * (gradePoints(course.grade) == null ? 0 : course.credits), 0);
+    return (courses || []).reduce((sum, course) => {
+      const pts = gradePoints(course?.grade);
+      const cr = course?.credits;
+      return pts != null && cr != null && cr > 0 ? sum + pts * cr : sum;
+    }, 0);
+  }
+
+  function analyzeSemester(semester) {
+    const courses = semester?.courses || [];
+    let gradedCr = 0;
+    let points = 0;
+    let gradedCount = 0;
+    let failedCount = 0;
+    let passCount = 0;
+    let pendingCount = 0;
+    for (const course of courses) {
+      const kind = gradeKind(course?.grade);
+      const pts = gradePoints(course?.grade);
+      const hasCr = course?.credits != null && Number.isFinite(course.credits) && course.credits > 0;
+      const zeroCr = course?.credits === 0;
+      if (kind === "graded") {
+        if (pts === 0) failedCount += 1;
+        if (hasCr) {
+          gradedCr += course.credits;
+          points += pts * course.credits;
+          gradedCount += 1;
+        } else if (zeroCr) {
+          if (pts > 0) passCount += 1;
+        } else if (pts > 0) {
+          pendingCount += 1;
+        }
+      } else if (kind === "fail") {
+        failedCount += 1;
+      } else if (kind === "pass") {
+        passCount += 1;
+      } else {
+        pendingCount += 1;
+      }
+    }
+    const officialSgpa = pendingCount > 0 && semester?.sgpa === 0 ? null : validOfficialGpa(semester?.sgpa, points, gradedCr);
+    const computedSgpa = gradedCr > 0 ? points / gradedCr : null;
+    const sgpa = officialSgpa ?? computedSgpa;
+    const sgpaProvisional = officialSgpa == null && computedSgpa != null;
+    const partial = pendingCount > 0;
+    const provisional = officialSgpa == null || partial;
+    const allPassed = failedCount === 0 && pendingCount === 0 && (gradedCr > 0 || passCount > 0);
+    const published = gradedCr > 0 || passCount > 0 || failedCount > 0;
+    return {
+      sem: semester?.sem ?? null,
+      courses,
+      gradedCr,
+      points,
+      gradedCount,
+      failedCount,
+      passCount,
+      pendingCount,
+      officialSgpa,
+      computedSgpa,
+      sgpa,
+      sgpaProvisional,
+      partial,
+      provisional,
+      allPassed,
+      published,
+    };
+  }
+
+  // Shared official-vs-provisional resolution used by latestSemester, pastOf,
+  // and cgpaPlan so 0.00 placeholders and stale prior-semester CGPAs never
+  // leak into any surface.
+  function resolveResult(result) {
+    const analyzed = (result?.semesters || [])
+      .map(analyzeSemester)
+      .filter((sem) => sem.published)
+      .sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0));
+    if (!analyzed.length) return null;
+    const latest = analyzed[analyzed.length - 1];
+    const prior = analyzed.slice(0, -1);
+    const priorCredits = prior.reduce((sum, sem) => sum + sem.gradedCr, 0);
+    const priorPoints = prior.reduce((sum, sem) => sum + sem.points, 0);
+    const totalCredits = priorCredits + latest.gradedCr;
+    const totalPoints = priorPoints + latest.points;
+    const priorComputedCgpa = priorCredits > 0 ? priorPoints / priorCredits : null;
+    const computedCgpa = totalCredits > 0 ? totalPoints / totalCredits : null;
+
+    const rawOfficialCgpa = validOfficialGpa(result?.cgpa, totalPoints, totalCredits);
+    const cgpaStale =
+      rawOfficialCgpa != null &&
+      (latest.sgpaProvisional ||
+        (priorCredits > 0 &&
+          priorComputedCgpa != null &&
+          computedCgpa != null &&
+          Math.abs(rawOfficialCgpa - priorComputedCgpa) <= 0.02 &&
+          Math.abs(rawOfficialCgpa - computedCgpa) > 0.04));
+
+    const officialCgpa = cgpaStale ? null : rawOfficialCgpa;
+    const allPriorOfficial = prior.length > 0 && prior.every((sem) => sem.officialSgpa != null && !sem.partial);
+
+    let cgpaBefore;
+    let cgpa;
+    let cgpaProvisional;
+    if (officialCgpa != null) {
+      cgpaBefore = priorComputedCgpa;
+      cgpa = officialCgpa;
+      cgpaProvisional = false;
+    } else {
+      cgpaBefore =
+        allPriorOfficial &&
+        rawOfficialCgpa != null &&
+        latest.sgpaProvisional &&
+        priorComputedCgpa != null &&
+        Math.abs(rawOfficialCgpa - priorComputedCgpa) <= 0.05
+          ? rawOfficialCgpa
+          : priorComputedCgpa;
+      cgpa =
+        totalCredits > 0
+          ? ((cgpaBefore != null ? cgpaBefore * priorCredits : priorPoints) + latest.points) / totalCredits
+          : rawOfficialCgpa;
+      cgpaProvisional = cgpa != null;
+    }
+
+    return {
+      analyzed,
+      latest,
+      prior,
+      priorCredits,
+      priorPoints,
+      totalCredits,
+      totalPoints,
+      computedCgpa,
+      officialCgpa,
+      cgpaBefore,
+      cgpa,
+      cgpaProvisional,
+    };
   }
 
   // The SGPA this semester needs for each target CGPA, over `credits` this
@@ -388,13 +613,14 @@
   // states (or the one the grades give), the credits counted so far, and
   // per target the SGPA needed and whether 10 can reach it.
   function cgpaPlan(result, { credits = 0, targets = [] } = {}) {
-    const semesters = result?.semesters || [];
-    const done = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
-    if (!(done > 0)) return null;
-    const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / done;
-    const cgpa = result.cgpa ?? computed;
-    const last = semesters.at(-1);
-    const now = credits > 0 ? credits : gradedCredits(last?.courses);
+    const resolved = resolveResult(result);
+    if (!resolved || !(resolved.totalCredits > 0)) return null;
+    const done = resolved.totalCredits;
+    const computed = resolved.computedCgpa;
+    const cgpa = resolved.cgpa;
+    const gradedSems = resolved.analyzed.filter((sem) => sem.gradedCr > 0);
+    const last = gradedSems.at(-1);
+    const now = credits > 0 ? credits : last?.gradedCr || 0;
     if (!(now > 0)) return null;
     const step = (value) => Math.round(value * 100) / 100;
     const wanted = targets.length ? targets : [cgpa, ...[0.1, 0.25, 0.5].map((up) => step(cgpa + up))].filter((value, index, all) => value <= 10 && all.indexOf(value) === index);
@@ -448,22 +674,21 @@
   }
 
   // What came before this semester: CUIMS's Result when it has graded
-  // credits (its stated CGPA wins over the grades, like cgpaPlan), or the
-  // semesters the student typed as { sgpa, credits }.
+  // credits (its stated CGPA wins over the grades when valid and non-stale,
+  // like cgpaPlan), or the semesters the student typed as { sgpa, credits }.
   function pastOf(result, manual = []) {
-    const semesters = result?.semesters || [];
-    const credits = semesters.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
-    if (credits > 0) {
-      const computed = semesters.reduce((sum, semester) => sum + pointsOf(semester.courses), 0) / credits;
-      const cgpa = result.cgpa ?? computed;
+    const resolved = resolveResult(result);
+    if (resolved && resolved.totalCredits > 0) {
+      const cgpa = resolved.cgpa;
       return {
         source: "cuims",
-        credits,
-        points: cgpa * credits,
+        credits: resolved.totalCredits,
+        points: cgpa * resolved.totalCredits,
         cgpa,
-        semesters: semesters
-          .filter((semester) => gradedCredits(semester.courses) > 0)
-          .map((semester) => ({ sem: semester.sem, sgpa: semester.sgpa ?? pointsOf(semester.courses) / gradedCredits(semester.courses), credits: gradedCredits(semester.courses) })),
+        cgpaProvisional: resolved.cgpaProvisional,
+        semesters: resolved.analyzed
+          .filter((sem) => sem.gradedCr > 0)
+          .map((sem) => ({ sem: sem.sem, sgpa: sem.sgpa, credits: sem.gradedCr, sgpaProvisional: sem.sgpaProvisional })),
       };
     }
     let total = 0;
@@ -498,7 +723,13 @@
   // report) names the most; the first wins a tie.
   function gpaSeed(result, subjectLists = []) {
     const key = (code) => String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-    const graded = new Set((result?.semesters || []).flatMap((semester) => (semester.courses || []).map((course) => key(course.code))));
+    const graded = new Set(
+      (result?.semesters || []).flatMap((semester) =>
+        (semester.courses || [])
+          .filter((course) => gradeKind(course?.grade) !== "pending")
+          .map((course) => key(course.code)),
+      ),
+    );
     let best = [];
     for (const list of subjectLists) {
       const seen = new Set();
@@ -539,51 +770,52 @@
     if (key === "O" || key === "A+" || key === "A") return "good";
     if (key === "B+" || key === "B") return "ok";
     if (key === "C+" || key === "C" || key === "D" || key === "P") return "warn";
-    if (key === "F") return "bad";
+    const kind = gradeKind(key);
+    if (kind === "fail" || (kind === "graded" && GRADE_POINTS[key] === 0)) return "bad";
     return "quiet";
   }
 
-  // The latest graded semester in a saved Result, with prior-CGPA context.
+  // The latest published semester in a saved Result, with prior-CGPA context
+  // and official-vs-provisional resolution for staged releases.
   function latestSemester(result) {
-    const graded = (result?.semesters || [])
-      .filter((semester) => gradedCredits(semester.courses) > 0)
-      .sort((left, right) => (left.sem ?? 0) - (right.sem ?? 0));
-    if (!graded.length) return null;
-    const latest = graded[graded.length - 1];
-    const prior = graded.slice(0, -1);
-    const credits = gradedCredits(latest.courses);
-    const points = pointsOf(latest.courses);
-    const sgpa = latest.sgpa ?? points / credits;
-    const priorCredits = prior.reduce((sum, semester) => sum + gradedCredits(semester.courses), 0);
-    const priorPoints = prior.reduce((sum, semester) => sum + pointsOf(semester.courses), 0);
-    const cgpaBefore = priorCredits > 0 ? priorPoints / priorCredits : null;
-    const totalCredits = priorCredits + credits;
-    const computedCgpa = (priorPoints + points) / totalCredits;
-    const cgpa = result.cgpa ?? computedCgpa;
-    const failed = (latest.courses || []).filter((course) => gradePoints(course.grade) === 0).length;
+    const resolved = resolveResult(result);
+    if (!resolved) return null;
+    const { latest } = resolved;
     return {
       sem: latest.sem,
-      sgpa,
-      credits,
-      points,
-      courses: latest.courses || [],
-      cgpa,
-      cgpaBefore,
-      cgpaDelta: cgpaBefore != null ? cgpa - cgpaBefore : null,
-      totalCredits,
-      allPassed: failed === 0,
-      failed,
-      semesters: graded.map((semester) => ({
-        sem: semester.sem,
-        sgpa: semester.sgpa ?? pointsOf(semester.courses) / gradedCredits(semester.courses),
-        credits: gradedCredits(semester.courses),
-      })),
+      sgpa: latest.sgpa,
+      credits: latest.gradedCr,
+      points: latest.points,
+      courses: latest.courses,
+      cgpa: resolved.cgpa,
+      cgpaBefore: resolved.cgpaBefore,
+      cgpaDelta: latest.gradedCr > 0 && resolved.cgpa != null && resolved.cgpaBefore != null ? resolved.cgpa - resolved.cgpaBefore : null,
+      totalCredits: resolved.totalCredits,
+      semestersCount: resolved.analyzed.length,
+      allPassed: latest.allPassed,
+      failed: latest.failedCount,
+      sgpaProvisional: latest.sgpaProvisional,
+      cgpaProvisional: resolved.cgpaProvisional,
+      provisional: latest.provisional || resolved.cgpaProvisional,
+      partial: latest.partial,
+      pendingCount: latest.pendingCount,
+      gradedCount: latest.gradedCount,
+      officialSgpa: latest.officialSgpa,
+      officialCgpa: resolved.officialCgpa,
+      semesters: resolved.analyzed
+        .filter((sem) => sem.gradedCr > 0)
+        .map((sem) => ({
+          sem: sem.sem,
+          sgpa: sem.sgpa,
+          credits: sem.gradedCr,
+          sgpaProvisional: sem.sgpaProvisional,
+        })),
     };
   }
 
-  // Compare a saved GPA calculator prediction ({ rows }) with an official
-  // semester result ({ sem, sgpa, courses }). Matches by course code first,
-  // then normalized title. Null when no predicted course matches.
+  // Compare a saved GPA calculator prediction ({ rows }) with a semester
+  // result ({ sem, sgpa, courses }). Matches by course code first, then
+  // normalized title. Null when no predicted course matches.
   function comparePrediction(calc, semester) {
     const predictedRows = (calc?.rows || []).filter((row) => row && gradePoints(row.grade) != null);
     const official = (semester?.courses || []).filter((course) => gradePoints(course.grade) != null);
@@ -612,16 +844,26 @@
       });
     }
     if (!matched.length) return null;
-    const calcSgpa = sgpaOf(calc.rows).sgpa;
-    const matchedCredits = matched.reduce((sum, row) => sum + row.credits, 0);
-    const predictedSgpa = calcSgpa != null ? calcSgpa : matchedCredits > 0 ? matched.reduce((sum, row) => sum + row.predictedPoints * row.credits, 0) / matchedCredits : null;
+    const matchedCredits = matched.reduce((sum, row) => sum + (row.credits > 0 ? row.credits : 0), 0);
+    const predictedSgpa =
+      matchedCredits > 0
+        ? matched.reduce((sum, row) => sum + (row.credits > 0 ? row.predictedPoints * row.credits : 0), 0) / matchedCredits
+        : null;
     const officialCredits = gradedCredits(official);
-    const actualSgpa = semester.sgpa ?? (officialCredits > 0 ? pointsOf(official) / officialCredits : null);
+    const officialSgpa = validOfficialGpa(semester?.sgpa, pointsOf(official), officialCredits);
+    const actualSgpa =
+      matched.length === official.length && officialSgpa != null
+        ? officialSgpa
+        : matchedCredits > 0
+          ? matched.reduce((sum, row) => sum + (row.credits > 0 ? row.actualPoints * row.credits : 0), 0) / matchedCredits
+          : officialCredits > 0
+            ? pointsOf(official) / officialCredits
+            : null;
     const exact = matched.filter((row) => row.diff === 0).length;
     const higher = matched.filter((row) => row.diff > 0).length;
     const lower = matched.filter((row) => row.diff < 0).length;
-    const bestSurprise = [...matched].filter((row) => row.diff > 0).sort((a, b) => b.diff - a.diff || b.credits - a.credits)[0] || null;
-    const biggestDrop = [...matched].filter((row) => row.diff < 0).sort((a, b) => a.diff - b.diff || b.credits - a.credits)[0] || null;
+    const bestSurprise = [...matched].filter((row) => row.diff > 0).sort((a, b) => b.diff - a.diff || (b.credits || 0) - (a.credits || 0))[0] || null;
+    const biggestDrop = [...matched].filter((row) => row.diff < 0).sort((a, b) => a.diff - b.diff || (b.credits || 0) - (a.credits || 0))[0] || null;
     return {
       sem: semester.sem,
       matched: matched.length,
@@ -695,7 +937,9 @@
   api.SPLITS = SPLITS;
   api.GRADE_POINTS = GRADE_POINTS;
   api.gradePoints = gradePoints;
+  api.gradeKind = gradeKind;
   api.gradeBand = gradeBand;
+  api.validOfficialGpa = validOfficialGpa;
   api.parseResultPage = parseResultPage;
   api.gradedCredits = gradedCredits;
   api.cgpaPlan = cgpaPlan;

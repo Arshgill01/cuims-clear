@@ -134,22 +134,33 @@
 
     const ledger = root.CuimsLedger?.normalize(data.ledger) || null;
 
-    // Optional closing summary when official Result has landed.
+    // Optional closing summary when Result overlaps this semester's subjects.
     let ending = null;
     const M = root.CuimsMarks;
     const latest = M?.latestSemester?.(data.result);
-    if (latest) {
+    const semesterCodes = new Set(
+      [...Object.keys(subjects).map(norm), ...(data.snapshot?.subjects || []).map((subject) => norm(subject?.code))].filter(Boolean),
+    );
+    const overlapsSemester = Boolean(
+      latest?.courses?.some((course) => {
+        const code = norm(course?.code);
+        return code && semesterCodes.has(code);
+      }),
+    );
+    if (latest && overlapsSemester) {
       let internalAvg = null;
       const sessions = Object.values(data.marks?.sessions || {});
       const matching = sessions
         .map((session) => ({
           session,
-          hits: (session?.subjects || []).filter((subject) => latest.courses.some((course) => norm(course.code) === norm(subject.code))).length,
+          hits: (session?.subjects || []).filter((subject) => {
+            const code = norm(subject?.code);
+            return code && latest.courses.some((course) => norm(course?.code) === code);
+          }).length,
         }))
         .sort((a, b) => b.hits - a.hits)[0];
-      const chosen = matching?.hits > 0 ? matching.session : data.marks?.sessions?.[data.marks?.current];
-      if (chosen?.subjects?.length) {
-        const summary = M.summarize(chosen.subjects, { includeSkills: data.includeSkills !== false, plans: data.plans || null });
+      if (matching?.hits > 0 && matching.session?.subjects?.length) {
+        const summary = M.summarize(matching.session.subjects, { includeSkills: data.includeSkills !== false, plans: data.plans || null });
         if (summary.counted > 0 && summary.average != null) internalAvg = summary.average;
       }
       ending = {
@@ -159,6 +170,9 @@
         cgpaDelta: latest.cgpaDelta,
         credits: latest.credits,
         allPassed: latest.allPassed,
+        provisional: Boolean(latest.provisional),
+        sgpaProvisional: Boolean(latest.sgpaProvisional),
+        cgpaProvisional: Boolean(latest.cgpaProvisional),
         internalAvg,
       };
     }
@@ -194,11 +208,25 @@
   const MONO = `ui-monospace, Menlo, Consolas, "Courier New", monospace`;
   const font = (size, weight = 700, family = SANS) => `${weight} ${size}px ${family}`;
 
+  function alpha(color, opacity) {
+    const raw = String(color || "").trim();
+    let rgb = null;
+    const hex = raw.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)?.[1];
+    if (hex) {
+      const full = hex.length === 3 ? hex.replace(/./g, "$&$&") : hex;
+      rgb = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16));
+    } else {
+      const m = raw.match(/^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i);
+      if (m) rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+    }
+    return rgb ? `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${opacity})` : raw;
+  }
+
   // The three looks the cards rotate through, all in the mark's colours.
   function palettes(colours) {
     return {
       graphite: { bg: colours.brand, ink: colours.paper, muted: colours.muted, accent: colours.accent, line: colours.line },
-      accent: { bg: colours.accent, ink: colours.brand, muted: "rgba(24,26,23,.62)", accent: colours.brand, line: "rgba(24,26,23,.14)" },
+      accent: { bg: colours.accent, ink: colours.brand, muted: alpha(colours.brand, 0.78), accent: colours.brand, line: alpha(colours.brand, 0.16) },
       paper: { bg: "#f6f3ea", ink: "#1d1c19", muted: "#6c685d", accent: colours.brand, line: "rgba(29,28,25,.12)", stamp: "#b4322a" },
     };
   }
@@ -300,7 +328,7 @@
     const last = keyToNumber(keys[keys.length - 1]);
     const monday = first - ((new Date(first * DAY_MS).getUTCDay() + 6) % 7);
     const weeks = Math.floor((last - monday) / 7) + 1;
-    const cell = Math.min(46, Math.floor(width / weeks) - 6);
+    const cell = Math.max(4, Math.min(46, Math.floor(width / weeks) - 6));
     const step = cell + 6;
     for (let w = 0; w < weeks; w += 1) {
       for (let d = 0; d < 6; d += 1) {
@@ -316,7 +344,7 @@
         ctx.fillStyle = colours.good;
         ctx.fillRect(cx, cy, cell, cell);
         if (day.a) {
-          const h = Math.max(6, Math.round((cell * day.a) / total));
+          const h = Math.max(Math.min(6, cell), Math.round((cell * day.a) / total));
           ctx.fillStyle = colours.bad;
           ctx.fillRect(cx, cy + cell - h, cell, h);
         }
@@ -440,15 +468,17 @@
       list.push((ctx, i, n) => {
         const look = looks.paper;
         const e = s.ending;
-        const gpa2 = (value) => (Math.round(value * 100) / 100).toFixed(2);
+        const gpa2 = (value) => (value == null || !Number.isFinite(value) ? "—" : (Math.round(value * 100) / 100).toFixed(2));
         frame(ctx, look, i, n, soFar);
-        label(ctx, look, "How it ended", 470);
-        bigNumber(ctx, look, gpa2(e.sgpa), "SGPA", 790, 270);
-        paragraph(ctx, `Semester ${e.sem} · ${Math.round(e.credits * 100) / 100} credits${e.allPassed ? " · all cleared" : ""}`, 80, 900, W - 160, 46, 62, 600, look.muted);
+        label(ctx, look, e.provisional ? "Provisional result" : "How it ended", 470);
+        bigNumber(ctx, look, gpa2(e.sgpa), e.sgpa != null ? "SGPA" : "", 790, 270);
+        const semText = e.sem != null ? `Semester ${e.sem}` : "Latest semester";
+        const suffix = e.allPassed ? " · all cleared" : e.provisional ? " · provisional" : "";
+        paragraph(ctx, `${semText} · ${Math.round((e.credits || 0) * 100) / 100} credits${suffix}`, 80, 900, W - 160, 46, 62, 600, look.muted);
         const rows = [
           ["ATTENDANCE", fmt1(s.percent)],
           ...(e.internalAvg != null ? [["WEIGHTED INTERNALS", `${(Math.round(e.internalAvg * 10) / 10).toFixed(1)}%`]] : []),
-          ["CGPA", `${gpa2(e.cgpa)}${e.cgpaDelta != null ? ` (${e.cgpaDelta >= 0 ? "+" : "−"}${Math.abs(Math.round(e.cgpaDelta * 100) / 100).toFixed(2)})` : ""}`],
+          [e.cgpaProvisional ? "PROVISIONAL CGPA" : "CGPA", `${gpa2(e.cgpa)}${e.cgpaDelta != null ? ` (${e.cgpaDelta >= 0 ? "+" : "−"}${Math.abs(Math.round(e.cgpaDelta * 100) / 100).toFixed(2)})` : ""}`],
         ];
         let y = 1120;
         for (const [k, v] of rows) {

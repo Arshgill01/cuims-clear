@@ -414,3 +414,147 @@ test("history never spends the report budget's last twenty calls", async () => {
   assert.equal((await run(37)).history, 2);
   assert.equal((await run(0)).history, 3);
 });
+
+test("Dec-2026 / Even-2027 rollover skips winter break both with default end and explicit options.end", () => {
+  const dec26 = campusTime("2026-12-26", 12, 0);
+  const snap = {
+    fetchedAt: dec26.toISOString(),
+    marksDay: "2026-12-26",
+    slots: A.parseTimetable(TIMETABLE_HTML),
+    subjects: [
+      { code: "24CST-302", title: "Computer Networks", attended: 0, delivered: 0 },
+      { code: "24CSP-305", title: "Competitive Coding-II", attended: 0, delivered: 0 },
+    ],
+  };
+  const jan4 = A.dayNumber("2027-01-04");
+  const autoView = A.buildForecast(snap, null, dec26, { goal: "standard", calendar: "cu" });
+  assert.equal(autoView.end.key, "2027-04-23");
+  assert.ok(autoView.overall.result.left > 0);
+  assert.ok(autoView.subjects.every((s) => s.classes.every((c) => c.day >= jan4)), "no winter-break classes counted");
+
+  // Even when the student picks a custom options.end, winter-break days stay excluded.
+  const customView = A.buildForecast(snap, null, dec26, { goal: "standard", calendar: "cu", end: "2027-04-16" });
+  assert.equal(customView.end.key, "2027-04-16");
+  assert.equal(customView.end.estimated, false);
+  assert.ok(customView.overall.result.left > 0);
+  assert.ok(customView.subjects.every((s) => s.classes.every((c) => c.day >= jan4)), "custom end still excludes winter-break days");
+});
+
+test("O(N) planner() matches exact brute-force over 2^N subsets even with later-skip-day constraints (d > chosen)", () => {
+  // Heavy 7-class Monday + classes on Wed and Fri for overlapping subjects,
+  // with planned skips on Wed and Fri (d > chosen) so later-day constraints bind.
+  const now = campusTime("2026-10-05", 8, 0); // Mon 5 Oct 2026
+  const slots = [
+    { weekday: "mon", start: 540, end: 590, shortCode: "24CST-301", title: "OS", kind: "L" },
+    { weekday: "mon", start: 600, end: 650, shortCode: "24CST-301", title: "OS", kind: "L" },
+    { weekday: "mon", start: 660, end: 710, shortCode: "24CST-302", title: "CN", kind: "L" },
+    { weekday: "mon", start: 720, end: 770, shortCode: "24CST-302", title: "CN", kind: "L" },
+    { weekday: "mon", start: 780, end: 830, shortCode: "24CSP-305", title: "CC", kind: "P" },
+    { weekday: "mon", start: 840, end: 890, shortCode: "24SMT-341", title: "Stats", kind: "L" },
+    { weekday: "mon", start: 900, end: 950, shortCode: "24TDT-312", title: "Apt", kind: "L" },
+    { weekday: "wed", start: 540, end: 590, shortCode: "24CST-301", title: "OS", kind: "L" },
+    { weekday: "wed", start: 600, end: 650, shortCode: "24CST-302", title: "CN", kind: "L" },
+    { weekday: "fri", start: 540, end: 590, shortCode: "24CST-301", title: "OS", kind: "L" },
+    { weekday: "fri", start: 600, end: 650, shortCode: "24CSP-305", title: "CC", kind: "P" },
+  ];
+  const snap = {
+    fetchedAt: now.toISOString(),
+    marksDay: "2026-10-05",
+    slots,
+    subjects: [
+      { code: "24CST-301", title: "OS", attended: 17, delivered: 20 },
+      { code: "24CST-302", title: "CN", attended: 16, delivered: 20 },
+      { code: "24CSP-305", title: "CC", attended: 18, delivered: 20 },
+      { code: "24SMT-341", title: "Stats", attended: 19, delivered: 20 },
+      { code: "24TDT-312", title: "Apt", attended: 20, delivered: 20 },
+    ],
+  };
+  // Pre-plan skips on Wed (2026-10-07) and Fri (2026-10-09), both after chosen Mon (2026-10-05).
+  const laterPlan = ["2026-10-07|24CST301@540", "2026-10-09|24CST301@540", "2026-10-09|24CSP305@600"];
+  for (const goalId of ["standard", "strict"]) {
+    const view = A.buildForecast(snap, null, now, { goal: goalId, end: "2026-10-10", day: "2026-10-05", plan: laterPlan });
+    const goal = view.goal;
+    const chosen = A.dayNumber("2026-10-05");
+    const todays = view.plan.classes;
+    const windowDays = new Set(view.plan.days.map((d) => A.dayNumber(d.key)));
+    const allClasses = view.subjects.flatMap((s) => s.classes.map((c) => ({ ...c, subject: s })));
+    const dayOf = new Map(allClasses.filter((c) => windowDays.has(c.day)).map((c) => [c.key, c.day]));
+    const others = new Set(laterPlan);
+
+    const figuresAt = (day, skips) => {
+      const bySubject = new Map();
+      let attended = 0;
+      let held = 0;
+      for (const s of view.subjects) {
+        let a = s.attended;
+        let h = s.held;
+        for (const item of s.classes) {
+          if (item.day > day) break;
+          h += 1;
+          if (!skips.has(item.key)) a += 1;
+        }
+        bySubject.set(s, { attended: a, held: h });
+        attended += a;
+        held += h;
+      }
+      return { bySubject, attended, held };
+    };
+    const safe = (skips) => {
+      const skipDays = new Set([...skips].map((k) => dayOf.get(k)).filter((d) => d != null));
+      for (const day of skipDays) {
+        const fig = figuresAt(day, skips);
+        for (const [s, e] of fig.bySubject) {
+          if (s.classes.some((c) => c.day === day && skips.has(c.key)) && e.attended / e.held + 1e-12 < goal.subject) return false;
+        }
+        if (goal.overall && fig.attended / fig.held + 1e-12 < goal.overall) return false;
+      }
+      return true;
+    };
+    const totals = view.subjects.reduce((acc, s) => ({ attended: acc.attended + s.attended, held: acc.held + s.held + s.classes.length, left: acc.left + s.classes.length }), { attended: 0, held: 0, left: 0 });
+    const overallLost = Boolean(goal.overall) && totals.attended + totals.left + 1e-9 < goal.overall * totals.held;
+    const reachable = (skips) => {
+      for (const s of view.subjects) {
+        const sk = s.classes.filter((c) => skips.has(c.key)).length;
+        if (sk && s.attended + s.classes.length - sk + 1e-9 < goal.subject * (s.held + s.classes.length)) return false;
+      }
+      if (!goal.overall || overallLost) return true;
+      return totals.attended + totals.left - skips.size + 1e-9 >= goal.overall * totals.held;
+    };
+    let bruteSafe = 0;
+    let bruteMakeUp = 0;
+    for (let mask = 1; mask < (1 << todays.length); mask += 1) {
+      const set = new Set(others);
+      let count = 0;
+      for (let i = 0; i < todays.length; i += 1) {
+        if (mask & (1 << i)) { set.add(todays[i].key); count += 1; }
+      }
+      if (count > bruteMakeUp && reachable(set)) bruteMakeUp = count;
+      if (count > bruteSafe && safe(set)) bruteSafe = count;
+    }
+    assert.equal(view.plan.maxSkips, bruteSafe, `${goalId}: O(N) maxSkips matches brute-force`);
+    assert.equal(view.plan.maxMakeUp, bruteMakeUp, `${goalId}: O(N) maxMakeUp matches brute-force`);
+  }
+});
+
+test("freshHero handles negative budget cleanly without showing green negative skips", () => {
+  const preSem = campusTime("2027-01-03", 19, 0);
+  const snap = {
+    fetchedAt: preSem.toISOString(),
+    marksDay: "2027-01-03",
+    slots: A.parseTimetable(TIMETABLE_HTML),
+    subjects: [
+      { code: "24CST-302", title: "Computer Networks", attended: 0, delivered: 0 },
+      { code: "24CSP-305", title: "Competitive Coding-II", attended: 0, delivered: 0 },
+    ],
+  };
+  // Short custom window (2 weeks) + planned skips pushing overall budget below 0.
+  const base = A.buildForecast(snap, null, preSem, { goal: "standard", calendar: "cu", end: "2027-01-16" });
+  const skipAll = base.subjects.flatMap((s) => s.classes.map((c) => c.key));
+  const over = A.buildForecast(snap, null, preSem, { goal: "standard", calendar: "cu", end: "2027-01-16", plan: skipAll });
+  assert.ok(over.overall.result.budget < 0);
+  const html = A.renderForecast(over, { now: preSem });
+  assert.match(html, /class="fc-hero is-out"/);
+  assert.match(html, /Over budget/);
+  assert.match(html, /Short by/);
+  assert.doesNotMatch(html, /-\d+\s*skips|is-good/, "never renders green negative skips");
+});
