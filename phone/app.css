@@ -1,5 +1,5 @@
 /* The phone app. Colours are the extension's own theme variables, set by
-   themes.js. The room number is the biggest thing on the screen, and a
+   themes.js. The room number is the biggest thing on the screen, but not the heaviest; a
    skipped class is slashed out with the mark's two strokes. */
 
 :root { --pad: 20px; --gutter: 66px; --tabs: 58px; --ease: cubic-bezier(.2, .8, .2, 1); }
@@ -42,9 +42,9 @@ p, h1, h2, dl, dd { margin: 0; }
 .hero { padding: 20px 0 22px; }
 .hero-when { font-size: 15px; color: var(--muted); }
 .hero-when b { color: var(--ink); font-weight: 700; }
-.hero-room { margin: 2px 0 4px -3px; font-size: clamp(60px, 21vw, 92px); line-height: 1; font-weight: 800; letter-spacing: -.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hero-room.long { font-size: clamp(34px, 11vw, 52px); letter-spacing: -.03em; white-space: normal; }
-.hero-room.word { margin-left: 0; font-size: clamp(32px, 9.5vw, 44px); line-height: 1.08; letter-spacing: -.03em; white-space: normal; }
+.hero-room { margin: 2px 0 4px -2px; font-size: clamp(44px, 13vw, 60px); line-height: 1.05; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero-room.long { font-size: clamp(32px, 9.5vw, 44px); white-space: normal; }
+.hero-room.word { margin-left: 0; font-size: clamp(32px, 9.5vw, 44px); line-height: 1.08; white-space: normal; }
 .hero-what { font-size: 18px; font-weight: 600; }
 .hero-what span { font-weight: 500; color: var(--muted); }
 .hero-bar { height: 5px; margin-top: 14px; background: var(--track); border-radius: 3px; overflow: hidden; }
@@ -105,7 +105,7 @@ button.block { touch-action: pan-y; user-select: none; -webkit-user-select: none
 .subject summary::-webkit-details-marker { display: none; }
 .subject-top, .subject-line { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
 .subject-top b { font-weight: 700; }
-.subject-top strong { font-size: 20px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.subject-top strong { font-size: 19px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .subject-top .high, .subject-top .ok { color: var(--ink); }
 .subject-line { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .meter { position: relative; display: block; height: 6px; margin: 7px 0 8px; background: var(--track); border-radius: 3px; }
@@ -126,7 +126,7 @@ dt { color: var(--muted); } dd { font-weight: 600; text-align: right; }
 .due time { flex: none; font-size: 14px; font-weight: 700; }
 .due .overdue time { color: var(--bad-ink); } .due .today time, .due .tomorrow time { color: var(--warn-ink); }
 .exam-day { flex: none; width: 46px; display: grid; justify-items: start; font-size: 13px; line-height: 1.1; color: var(--muted); }
-.exam-day b { font-size: 26px; font-weight: 800; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.exam-day b { font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; }
 
 /* you, and the first screen */
 .steps { margin: 0 0 12px; padding-left: 20px; list-style: decimal; font-size: 15px; }
