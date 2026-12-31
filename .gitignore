@@ -28,3 +28,6 @@ store/screenshots/src/.captcha.jpg
 # Local audit snapshots and a separate investigation worktree
 /work/audit-0.10.3/
 /work/rate-investigation/
+# The phone app, built by scripts/build-phone.mjs
+outputs/phone/
+tests/ios/build/

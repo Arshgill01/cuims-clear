@@ -14,7 +14,8 @@
     "package": "sh scripts/package.sh",
     "bump": "node scripts/bump-version.mjs",
     "glyphs": "python3 scripts/build-captcha-glyphs.py",
-    "sync": "sh scripts/sync-chrome-build.sh"
+    "sync": "sh scripts/sync-chrome-build.sh",
+    "phone": "node scripts/build-phone.mjs --serve"
   },
   "devDependencies": {
     "jpeg-js": "0.4.4",
