@@ -1,0 +1,69 @@
+name: Phone app on iOS
+
+on:
+  push:
+    branches: [main, feat/phone-app]
+    paths: &paths
+      - "phone/**"
+      - "tests/ios/**"
+      - "scripts/build-phone.mjs"
+      - ".github/workflows/ios.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    name: Safari, swipe, Home Screen, offline
+    runs-on: macos-26
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: tests/ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot an iPhone while the test builds
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | test("iOS")) | {v: (.key | capture("iOS-(?<a>[0-9]+)-(?<b>[0-9]+)") | [(.a|tonumber), (.b|tonumber)]), d: (.value[] | select(.name | test("^iPhone [0-9]+$")))}] | sort_by(.v, .d.name) | last | .d.udid')
+          test -n "$DEVICE" && test "$DEVICE" != null
+          xcrun simctl list devices | grep "$DEVICE"
+          xcrun simctl list runtimes | grep iOS
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE" &
+          xcodebuild build-for-testing -quiet -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build
+          wait
+          xcrun simctl bootstatus "$DEVICE"
+      - name: Safari, a swipe, and the Home Screen
+        run: |
+          node ../../scripts/build-phone.mjs --serve > server.log 2>&1 &
+          echo $! > server.pid
+          curl --retry 20 --retry-connrefused --retry-delay 1 -sf -o /dev/null http://localhost:8790/
+          set -o pipefail
+          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath online.xcresult -only-testing:PhoneTests/PhoneTests/test1SafariAndSwipe -only-testing:PhoneTests/PhoneTests/test2HomeScreen 2>&1 | tee online.log | grep -E "Test Case|error:|\*\*"
+      - name: The icon with the server gone
+        run: |
+          kill "$(cat server.pid)"
+          ! curl -s -o /dev/null http://localhost:8790/
+          set -o pipefail
+          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath offline.xcresult -only-testing:PhoneTests/PhoneTests/test3Offline 2>&1 | tee offline.log | grep -E "Test Case|error:|\*\*"
+      - name: Screenshots
+        if: always()
+        run: |
+          for run in online offline; do
+            [ -d $run.xcresult ] && xcrun xcresulttool export attachments --path $run.xcresult --output-path shots/$run || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone
+          path: |
+            tests/ios/shots
+            tests/ios/*.log
+          retention-days: 7

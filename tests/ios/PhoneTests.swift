@@ -1,0 +1,120 @@
+// The phone app on a real iOS simulator: Safari, a finger's swipe, Add to Home
+// Screen, and the icon, first with the server up and then with it gone. Runs on
+// GitHub's Macs (.github/workflows/ios.yml). The sample student only.
+import XCTest
+
+final class PhoneTests: XCTestCase {
+  let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+  let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+  let app = XCUIApplication(bundleIdentifier: "com.apple.webapp")
+  let address = URL(string: "http://localhost:8790/")!
+
+  override func setUp() { continueAfterFailure = false }
+
+  func shot(_ name: String) {
+    let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    picture.name = name
+    picture.lifetime = .keepAlways
+    add(picture)
+  }
+
+  // Anything on screen whose label holds the text. A miss prints the screen's
+  // own description, which names what is really there.
+  @discardableResult
+  func find(_ text: String, in place: XCUIApplication, wait: TimeInterval = 15) -> XCUIElement {
+    let item = place.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
+    if !item.waitForExistence(timeout: wait) {
+      shot("missing \(text)")
+      print("SCREEN for \(text)\n\(place.debugDescription)\nEND SCREEN")
+      XCTFail("\(text) is not on the screen")
+    }
+    return item
+  }
+
+  func press(_ names: [String], in place: XCUIApplication, wait: TimeInterval = 8) -> Bool {
+    let end = Date().addingTimeInterval(wait)
+    repeat {
+      for name in names {
+        for item in [place.buttons[name], place.cells[name], place.otherElements[name]] where item.exists && item.isHittable {
+          item.tap()
+          return true
+        }
+      }
+      usleep(300_000)
+    } while Date() < end
+    return false
+  }
+
+  func test1SafariAndSwipe() {
+    XCUIDevice.shared.system.open(address)
+    XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
+    _ = press(["Continue", "Not Now", "Close"], in: safari, wait: 3)
+    find("Try it with a sample student", in: safari, wait: 40).tap()
+    find("B2-304", in: safari)
+    shot("1 today")
+
+    let lecture = find("Machine Learning", in: safari)
+    let start = lecture.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+    start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 170, dy: 0)))
+    find("You can skip this", in: safari)
+    shot("2 skipped")
+    find("Clear", in: safari)
+
+    // A scroll that begins on a class must not skip it.
+    find("Attendance", in: safari).tap()
+    find("misses left", in: safari)
+    shot("3 attendance")
+    find("Ahead", in: safari).tap()
+    find("19 days", in: safari)
+    shot("4 ahead")
+    find("Today", in: safari).tap()
+  }
+
+  func test2HomeScreen() {
+    safari.activate()
+    find("B2-304", in: safari)
+    if !press(["Share", "ShareButton"], in: safari, wait: 4) {
+      XCTAssertTrue(press(["More", "MoreMenuButton", "MoreButton", "Page Menu"], in: safari), "no More button\n\(safari.debugDescription)")
+      shot("5 menu")
+      XCTAssertTrue(press(["Share", "ShareButton"], in: safari), "no Share\n\(safari.debugDescription)")
+    }
+    shot("6 share")
+    if !press(["Add to Home Screen"], in: safari, wait: 4) {
+      _ = press(["View More", "More", "Edit Actions…"], in: safari, wait: 2)
+      safari.swipeUp()
+      shot("7 share, lower")
+      XCTAssertTrue(press(["Add to Home Screen"], in: safari), "no Add to Home Screen\n\(safari.debugDescription)")
+    }
+    shot("8 add")
+    XCTAssertTrue(press(["Add"], in: safari), "no Add\n\(safari.debugDescription)")
+    sleep(2)
+    openIcon()
+    find("B2-304", in: app, wait: 20)
+    shot("9 from the icon")
+    find("You", in: app).tap()
+    find("Home Screen", in: app)
+    // Long enough for the service worker to keep the files.
+    sleep(4)
+  }
+
+  // The workflow stops the server before this one.
+  func test3Offline() {
+    app.terminate()
+    openIcon()
+    find("B2-304", in: app, wait: 20)
+    shot("10 offline")
+  }
+
+  func openIcon() {
+    XCUIDevice.shared.press(.home)
+    sleep(1)
+    let icon = home.icons["Clear"]
+    for _ in 0..<4 where !(icon.exists && icon.isHittable) {
+      home.swipeLeft()
+      sleep(1)
+    }
+    shot("icon")
+    XCTAssertTrue(icon.exists, "no icon\n\(home.debugDescription)")
+    icon.tap()
+  }
+}
