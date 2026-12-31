@@ -132,8 +132,8 @@ final class PhoneTests: XCTestCase {
     // Safari tucks its bar away on a scroll down; a pull back brings it out.
     safari.swipeDown(velocity: .slow)
     sleep(1)
-    // A tap while the menu is still opening closes it, so this can take two goes.
-    let sheet = safari.buttons["header.closeButton"]
+    // Its cross is only there once the sheet is at full height, so wait for a row.
+    let sheet = safari.descendants(matching: .any).matching(identifier: "actionGroupCell").firstMatch
     for _ in 0..<3 where !sheet.exists {
       XCTAssertTrue(press(["MoreMenuButton", "More"], in: safari), "no More button\n\(safari.debugDescription)")
       names(safari, "5 menu")
