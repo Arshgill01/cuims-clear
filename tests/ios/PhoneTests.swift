@@ -55,8 +55,10 @@ final class PhoneTests: XCTestCase {
 
   // What Apple's menus call things, for when a new iOS renames them.
   func names(_ place: XCUIApplication, _ title: String) {
+    sleep(1)
     shot(title)
-    let labels = (place.buttons.allElementsBoundByIndex + place.cells.allElementsBoundByIndex).map { "\($0.identifier)|\($0.label)" }
+    // One snapshot of the text, since a menu moving under a live query fails it.
+    let labels = place.debugDescription.split(separator: "\n").filter { $0.contains("Button") || $0.contains("Cell") }.compactMap { line in line.range(of: "(identifier|label): .*", options: .regularExpression).map { String(line[$0]) } }
     print("NAMES \(title): \(labels)")
   }
 
