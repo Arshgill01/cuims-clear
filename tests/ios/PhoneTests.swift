@@ -132,13 +132,16 @@ final class PhoneTests: XCTestCase {
     // Safari tucks its bar away on a scroll down; a pull back brings it out.
     safari.swipeDown(velocity: .slow)
     sleep(1)
-    if !press(["Share", "ShareButton"], in: safari, wait: 4) {
-      XCTAssertTrue(press(["More", "MoreMenuButton", "MoreButton", "Page Menu"], in: safari), "no More button\n\(safari.debugDescription)")
+    // A tap while the menu is still opening closes it, so this can take two goes.
+    let sheet = safari.buttons["header.closeButton"]
+    for _ in 0..<3 where !sheet.exists {
+      XCTAssertTrue(press(["MoreMenuButton", "More"], in: safari), "no More button\n\(safari.debugDescription)")
       names(safari, "5 menu")
-      XCTAssertTrue(press(["Share", "ShareButton"], in: safari), "no Share\n\(safari.debugDescription)")
+      _ = press(["ShareButton", "Share"], in: safari, wait: 4)
+      _ = sheet.waitForExistence(timeout: 20)
     }
-    // The sheet slides up slowly on a busy machine.
-    XCTAssertTrue(safari.buttons["header.closeButton"].waitForExistence(timeout: 40), "no share sheet\n\(safari.debugDescription)")
+    if !sheet.exists { shot("no sheet") }
+    XCTAssertTrue(sheet.exists, "no share sheet\n\(safari.debugDescription)")
     names(safari, "6 share")
     if !press(["Add to Home Screen"], in: safari, wait: 4) {
       _ = press(["View More", "More", "Edit Actions…"], in: safari, wait: 2)
