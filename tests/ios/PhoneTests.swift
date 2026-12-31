@@ -137,6 +137,8 @@ final class PhoneTests: XCTestCase {
       names(safari, "5 menu")
       XCTAssertTrue(press(["Share", "ShareButton"], in: safari), "no Share\n\(safari.debugDescription)")
     }
+    // The sheet slides up slowly on a busy machine.
+    XCTAssertTrue(safari.buttons["header.closeButton"].waitForExistence(timeout: 40), "no share sheet\n\(safari.debugDescription)")
     names(safari, "6 share")
     if !press(["Add to Home Screen"], in: safari, wait: 4) {
       _ = press(["View More", "More", "Edit Actions…"], in: safari, wait: 2)
