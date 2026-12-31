@@ -66,7 +66,7 @@ final class PhoneTests: XCTestCase {
     let end = Date().addingTimeInterval(wait)
     repeat {
       for name in names {
-        for item in [place.buttons[name], place.cells[name], place.otherElements[name]] where item.exists && item.isHittable {
+        for item in [place.buttons[name], place.cells[name], place.otherElements[name]] where item.exists && item.isEnabled && item.isHittable {
           item.tap()
           return true
         }
@@ -109,7 +109,10 @@ final class PhoneTests: XCTestCase {
 
     tab("Attendance", in: safari)
     find("misses left", in: safari)
+    sleep(1)
     shot("3 attendance")
+    let title = safari.staticTexts.matching(NSPredicate(format: "label == 'Attendance'")).allElementsBoundByIndex.map { $0.frame.minY }
+    XCTAssertTrue(title.contains { $0 > 40 && $0 < 140 }, "the title is at the top after a scrolled page, not at \(title)")
     tab("Ahead", in: safari)
     find("19 days", in: safari)
     shot("4 ahead")
@@ -142,7 +145,9 @@ final class PhoneTests: XCTestCase {
       XCTAssertTrue(press(["Add to Home Screen"], in: safari), "no Add to Home Screen\n\(safari.debugDescription)")
     }
     names(safari, "8 add")
-    XCTAssertTrue(press(["Add"], in: safari), "no Add\n\(safari.debugDescription)")
+    // Grey until Safari has fetched the icon.
+    XCTAssertTrue(press(["Add"], in: safari, wait: 40), "no Add\n\(safari.debugDescription)")
+    XCTAssertTrue(safari.navigationBars["Add to Home Screen"].waitForNonExistence(timeout: 20), "the sheet stayed open")
     sleep(2)
   }
 
