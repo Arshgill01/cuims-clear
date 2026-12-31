@@ -75,10 +75,14 @@ final class PhoneTests: XCTestCase {
   }
 
   func test1SafariToHomeScreen() {
-    XCUIDevice.shared.system.open(address)
-    XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
+    // A newly booted simulator can time out on its first page.
+    let sample = safari.buttons["Try it with a sample student"]
+    for _ in 0..<4 where !sample.exists {
+      XCUIDevice.shared.system.open(address)
+      _ = safari.wait(for: .runningForeground, timeout: 30)
+      _ = sample.waitForExistence(timeout: 25)
+    }
     // On a new iPhone Safari's own tips take the first tap or two.
-    let sample = find("Try it with a sample student", in: safari, wait: 40)
     for _ in 0..<4 where sample.exists {
       if sample.isHittable { sample.tap() }
       _ = sample.waitForNonExistence(timeout: 4)

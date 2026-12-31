@@ -45,6 +45,7 @@ jobs:
           node ../../scripts/build-phone.mjs --serve > server.log 2>&1 &
           echo $! > server.pid
           curl --retry 20 --retry-connrefused --retry-delay 1 -sf -o /dev/null http://localhost:8790/
+          xcrun simctl openurl "$DEVICE" http://localhost:8790/ && sleep 20
           set -o pipefail
           xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath online.xcresult -only-testing:PhoneTests/PhoneTests/test1SafariToHomeScreen 2>&1 | tee online.log | grep -E "Test Case|error:|\*\*"
       - name: The icon with the server gone
