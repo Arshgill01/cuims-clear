@@ -33,6 +33,10 @@
   // What the What's new card lists, by version. A version with no entry
   // shows no card.
   const NOTES = {
+    "1.3.2": [
+      "New semester results show up as soon as CU posts them. CUIMS first lists a new semester under Result Type “Session”, and CUIMS Clear now reads it there too, or takes it when you open it on CUIMS yourself.",
+      "Until CU publishes the SGPA and CGPA, both are worked out from your grades and marked provisional; the official figures replace them once they are out.",
+    ],
     "1.3.1": [
       "Result page now leads with your CGPA in a balanced 3-zone hero (CGPA, latest semester SGPA & grade mix, and SGPA bars) and handles staged CUIMS result drops — computing provisional SGPA/CGPA from grades while official SGPA is still pending, then upgrading cleanly in place.",
       "Subtle, GPU-composited motion in signature themes (St. Moritz snow & Bernina cable car, Nutcracker brass gears & gold snow, Last Bench chalk dust) across the popup, CUIMS, and LMS, with an Animate signature themes toggle on the Theme tab.",

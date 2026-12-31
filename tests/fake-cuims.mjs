@@ -111,7 +111,7 @@ export function fakeCuims({
   dateSheet = [],
   marksView = "",
   // Path (lowercase) -> HTML served in place of the page above: a page
-  // CUIMS redesigned, say.
+  // CUIMS redesigned, say. A function gets the posted fields (null on a GET).
   pages = {},
 } = {}) {
   // `landed`: CUIMS gives a session menu rights only once the browser's
@@ -203,6 +203,10 @@ export function fakeCuims({
         return response(url.href, 200, "<html><head><title>Please wait</title></head><body><p>Too many requests. Please try after some time.</p></body></html>");
       }
       return response(url.href, 200, ATTENDANCE_PAGE.replace("RID+/=", state.reportId));
+    }
+    if (typeof state.pages[path] === "function") {
+      const served = state.pages[path](method === "POST" ? new URLSearchParams(body) : null);
+      return typeof served === "string" ? response(url.href, 200, served) : served;
     }
     if (state.pages[path] != null) return response(url.href, 200, state.pages[path]);
     if (path === "/frmmytimetable.aspx") return response(url.href, 200, TIMETABLE_HTML);

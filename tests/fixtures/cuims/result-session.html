@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<!-- CUIMS's Result page after Result Type "Session", Dec-2026, Regular and
+     Show Result, markup as served on 31 Dec 2026: no CGPA, a blank SGPA until
+     CU closes the semester, and internal and external marks before the
+     credits. Names, photo and every value invented; semester 3 follows the
+     two in result.html. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head><title>Result</title></head>
+<body>
+<form method="post" action="./result.aspx" id="form1">
+<input type="hidden" name="__EVENTTARGET" id="__EVENTTARGET" value="" />
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="vs-session" />
+<div id="uims_sidebar"><ul class="nav" id="menu-content"><li><a href="StudentHome.aspx">Home</a></li><li><a href="result.aspx">Result ( Regular )</a></li></ul></div>
+<div class="row">
+  <span id="ddlResultType" class="input-group-addon">Result Type</span>
+  <select name="ctl00$ContentPlaceHolder1$wucResult1$ddlResultType" onchange="javascript:setTimeout('__doPostBack(\'ctl00$ContentPlaceHolder1$wucResult1$ddlResultType\',\'\')', 0)" id="ContentPlaceHolder1_wucResult1_ddlResultType" class="form-control">
+    <option value="Final">Final</option>
+    <option selected="selected" value="Session">Session</option>
+  </select>
+  <select name="ctl00$ContentPlaceHolder1$wucResult1$ddlSession" onchange="javascript:setTimeout('__doPostBack(\'ctl00$ContentPlaceHolder1$wucResult1$ddlSession\',\'\')', 0)" id="ContentPlaceHolder1_wucResult1_ddlSession" class="form-control">
+    <option selected="selected" value="26271">Dec-2026</option>
+    <option value="25263">July-2026</option>
+    <option value="25265">Aug-2026</option>
+    <option value="25266">Aug-2026(YB)</option>
+    <option value="25262">May-2026</option>
+    <option value="25261">December-2025</option>
+    <option value="25264">January-2026</option>
+    <option value="24252">May-2025</option>
+    <option value="24258">May-2025(I)</option>
+  </select>
+  <select name="ctl00$ContentPlaceHolder1$wucResult1$ddlCategory" id="ContentPlaceHolder1_wucResult1_ddlCategory" class="form-control">
+    <option selected="selected" value="REG">Regular</option>
+  </select>
+  <input type="submit" name="ctl00$ContentPlaceHolder1$wucResult1$btnShowResult" value="Show Result" id="ContentPlaceHolder1_wucResult1_btnShowResult" class="btn btn-primary btn-sm" />
+</div>
+<div id="ContentPlaceHolder1_wucResult1_dvResult" class="dvResult">
+  <div class="from-control"><label> UID</label> <span id="ContentPlaceHolder1_wucResult1_lblUID" class="from-control">24BCS00000</span></div>
+  <div class="from-control"><label> Name</label> <span id="ContentPlaceHolder1_wucResult1_lblName" class="from-control">TEST STUDENT</span></div>
+  <input type="hidden" name="ctl00$ContentPlaceHolder1$wucResult1$hfScrollTop" id="hfScrollTop" value="450" />
+  <table cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult" style="width:100%;border-collapse:collapse;"><tr><td>
+    <div id="ContentPlaceHolder1_wucResult1_dlResult_div_sticky_0" class="sticky-wrap 450"> <span style="font-size: larger; font-weight: bold;"> Semester : </span> <span id="ContentPlaceHolder1_wucResult1_dlResult_lblSem_0" style="color: #009900;">3</span> <span style="font-size: larger; font-weight: bold"> SGPA : </span> </div>
+    <div><table class="table table-border table-hover responsive" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0">
+      <tr><th scope="col">Subject Code</th><th scope="col">Subject Name</th><th align="center" scope="col">Internal Marks</th><th align="center" scope="col">External Marks</th><th align="center" scope="col">Credits</th><th align="center" scope="col">Grade</th></tr>
+      <tr><td> 24CSH-201 </td><td> Operating Systems </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksInternal_0">51.25</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksExternal_0">22.50</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_0">4.00</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_0">A</span> </td></tr>
+      <tr><td> 24CST-202 </td><td> Theory of Computation </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksInternal_1">30.00</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksExternal_1">41.00</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_1">4.00</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_1">B+</span> </td></tr>
+      <tr><td> 24GPT-203 </td><td> General Proficiency-3 </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksInternal_2"></span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblMarksExternal_2"></span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblCredits_2">1.00</span> </td><td align="center"> <span id="ContentPlaceHolder1_wucResult1_dlResult_Repeater1_0_lblGrade_2">Qualified</span> </td></tr>
+    </table></div>
+  </td></tr></table>
+</div>
+</form>
+</body>
+</html>

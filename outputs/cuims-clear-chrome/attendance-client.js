@@ -12,6 +12,7 @@
   const DATESHEET = "/frmStudentDatesheet.aspx";
   const MARKS_VIEW = "/frmStudentMarksView.aspx";
   const RESULT = "/result.aspx";
+  const RESULT_FIELD = "ctl00$ContentPlaceHolder1$wucResult1$";
   // CUIMS finishes a login in the browser: LandingPage.aspx calls this, and
   // until it runs the session has no menu rights, so every inner page
   // (attendance, timetable) redirects to error.html.
@@ -325,12 +326,43 @@
     return root.CuimsMarks.parseMarksPage(checkShape("marks", page).html);
   }
 
-  // Result (Regular) opens on the final result: every semester's grades,
-  // SGPA and the CGPA in one GET.
-  async function readResult(request) {
+  // Result (Regular) opens on the final result: every closed semester's
+  // grades, SGPA and the CGPA in one GET. `sessionFor(final)` names the exam
+  // session to read after it, or "". Final is answered even when that part
+  // fails, with its error beside it.
+  async function readResult(request, sessionFor) {
     const page = await optionalPage(request, url(RESULT));
     if (!root.CuimsMarks) throw coded("report-shape");
-    return root.CuimsMarks.parseResultPage(checkShape("result", page).html);
+    const final = root.CuimsMarks.parseResultPage(checkShape("result", page).html);
+    const wanted = sessionFor?.(final);
+    if (!wanted) return { final };
+    try {
+      return { final, session: await readSessionResult(request, page, wanted) };
+    } catch (error) {
+      return { final, error };
+    }
+  }
+
+  // The page's own way to a session's result: Result Type "Session" posts
+  // back with the list of sessions, then Show Result. Null when CUIMS does
+  // not offer the view or the session.
+  async function readSessionResult(request, page, wanted) {
+    if (!api.selectOptions(page.html, `${RESULT_FIELD}ddlResultType`).some((option) => option.value === "Session")) return null;
+    const post = async (from, fields) => {
+      const next = await postForm(request, url(RESULT), { ...api.hiddenFields(from.html), [`${RESULT_FIELD}ddlResultType`]: "Session", ...fields });
+      if (isLoginUrl(next.url) || api.isLoginDocument(next.html)) throw coded("signed-out");
+      return next;
+    };
+    const list = await post(page, { __EVENTTARGET: `${RESULT_FIELD}ddlResultType`, __EVENTARGUMENT: "" });
+    const session = root.CuimsMarks.sessionOption(api.selectOptions(list.html, `${RESULT_FIELD}ddlSession`), wanted);
+    if (!session) return null;
+    const categories = api.selectOptions(list.html, `${RESULT_FIELD}ddlCategory`);
+    const shown = await post(list, {
+      [`${RESULT_FIELD}ddlSession`]: session,
+      [`${RESULT_FIELD}ddlCategory`]: (categories.find((option) => option.value === "REG") || categories[0])?.value || "",
+      [`${RESULT_FIELD}btnShowResult`]: "Show Result",
+    });
+    return root.CuimsMarks.parseResultPage(checkShape("result", shown).html);
   }
 
   const LEAVE_PAGES = { dl: "/frmStudentApplyDutyLeave.aspx", ml: "/frmStudentMedicalLeaveApply.aspx" };

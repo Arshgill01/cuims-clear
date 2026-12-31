@@ -375,8 +375,17 @@
     return raw;
   }
 
-  // Each semester block: "Semester : 4  SGPA : 7.74", then a table of
-  // subject code, name, credits and grade. CGPA sits above them.
+  // A result table's columns, from its header row. Final has subject code,
+  // name, credits and grade; the Session view puts internal and external
+  // marks before the credits.
+  function resultColumns(cells) {
+    const at = (pattern) => cells.findIndex((cell) => pattern.test(cell));
+    const found = { code: at(/^(?:subject|course)\s*code$/i), title: at(/^(?:subject|course)\s*name$/i), credits: at(/^credits?$/i), grade: at(/^grade$/i) };
+    return Object.values(found).every((index) => index >= 0) ? found : null;
+  }
+
+  // Each semester block: "Semester : 4  SGPA : 7.74", then its table of
+  // subjects (resultColumns). CGPA sits above them, on Final only.
   function parseResultPage(html) {
     const source = String(html || "");
     const rawCgpa = number(text(source.match(/id="[^"]*_lblCGPA"[^>]*>([\s\S]*?)<\/span>/i)?.[1] || ""));
@@ -389,16 +398,21 @@
       const rawSgpa = number(headerText.match(/SGPA\s*:\s*(-?[\d.]+)/i)?.[1] || "");
       const sgpa = rawSgpa != null && rawSgpa >= 0 && rawSgpa <= 10 ? rawSgpa : null;
       const courses = [];
+      let columns = { code: 0, title: 1, credits: 2, grade: 3 };
       for (const [, row] of part.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-        const cells = [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/gi)].map((cell) => text(cell[1]));
-        if (cells.length < 4) continue;
-        const code = cells[0].toUpperCase();
-        const title = cells[1];
+        const cells = [...row.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) => text(cell[1]));
+        const header = resultColumns(cells);
+        if (header) {
+          columns = header;
+          continue;
+        }
+        if (cells.length <= Math.max(...Object.values(columns))) continue;
+        const code = cells[columns.code].toUpperCase();
+        const title = cells[columns.title];
         if (!code && !title) continue;
-        if (/^(?:subject|course)\s*code$/i.test(code) && /^credits?$/i.test(cells[2])) continue;
-        const rawCredits = number(cells[2]);
+        const rawCredits = number(cells[columns.credits]);
         const credits = rawCredits != null && rawCredits >= 0 ? rawCredits : null;
-        courses.push({ code, title, credits, grade: cells[3] });
+        courses.push({ code, title, credits, grade: cells[columns.grade] });
       }
       if (sem == null && !courses.length) continue;
       if (sem == null) {
@@ -462,6 +476,48 @@
     return { cgpa, semesters };
   }
 
+  // CU posts a new semester under Result Type "Session" (Dec-2026, say) well
+  // before Final lists it. The exam session results are out for, or due next,
+  // at a given time: December's until May, then May's until December.
+  function resultSessionAt(at) {
+    const date = new Date(at);
+    const year = date.getFullYear();
+    const month = date.getMonth() + 1;
+    if (month === 12) return `${year}-12`;
+    return month >= 5 ? `${year}-05` : `${year - 1}-12`;
+  }
+
+  // The Session list's value for that session ("26271" for "Dec-2026"). The
+  // supplementary ones beside it ("July-2026", "May-2025(I)") never match.
+  function sessionOption(options, session) {
+    const months = { may: "05", dec: "12" };
+    const match = (options || []).find((option) => {
+      const [, month, year] = clean(option.label).match(/^(may|dec)[a-z]*-(\d{4})$/i) || [];
+      return month && `${year}-${months[month.toLowerCase()]}` === session;
+    });
+    return match?.value || "";
+  }
+
+  // The session whose view is worth reading after Final, or "" when Final
+  // already lists the semester that session was seen to hold.
+  function sessionToRead(saved, final, at) {
+    const session = resultSessionAt(at);
+    const known = saved?.session;
+    return known?.id === session && final.semesters.some((sem) => sem.sem === known.sem) ? "" : session;
+  }
+
+  // Final, with the newer semesters only a Session view has shown (`saved`
+  // ones, then those in `read`) marked `session`. Final wins once it lists one.
+  function joinSession(final, saved, read) {
+    const closed = (final?.semesters || []).filter((sem) => !sem.session);
+    const last = Math.max(0, ...closed.map((sem) => sem.sem ?? 0));
+    const open = new Map();
+    for (const sem of [...(saved?.semesters || []).filter((entry) => entry.session), ...(read?.semesters || [])]) {
+      if (sem.sem > last && analyzeSemester(sem).published) open.set(sem.sem, { ...sem, session: true });
+    }
+    return { cgpa: final?.cgpa ?? null, semesters: [...closed, ...[...open.values()].sort((left, right) => left.sem - right.sem)] };
+  }
+
   // Credits that carry a grade point ("Qualified" and the like do not).
   function gradedCredits(courses) {
     return (courses || []).reduce((sum, course) => {
@@ -520,6 +576,7 @@
     const published = gradedCr > 0 || passCount > 0 || failedCount > 0;
     return {
       sem: semester?.sem ?? null,
+      session: Boolean(semester?.session),
       courses,
       gradedCr,
       points,
@@ -559,7 +616,8 @@
     const rawOfficialCgpa = validOfficialGpa(result?.cgpa, totalPoints, totalCredits);
     const cgpaStale =
       rawOfficialCgpa != null &&
-      (latest.sgpaProvisional ||
+      (latest.session || // Final's CGPA, from before this semester
+        latest.sgpaProvisional ||
         (priorCredits > 0 &&
           priorComputedCgpa != null &&
           computedCgpa != null &&
@@ -580,7 +638,7 @@
       cgpaBefore =
         allPriorOfficial &&
         rawOfficialCgpa != null &&
-        latest.sgpaProvisional &&
+        (latest.sgpaProvisional || latest.session) &&
         priorComputedCgpa != null &&
         Math.abs(rawOfficialCgpa - priorComputedCgpa) <= 0.05
           ? rawOfficialCgpa
@@ -941,6 +999,9 @@
   api.gradeBand = gradeBand;
   api.validOfficialGpa = validOfficialGpa;
   api.parseResultPage = parseResultPage;
+  api.sessionOption = sessionOption;
+  api.sessionToRead = sessionToRead;
+  api.joinSession = joinSession;
   api.gradedCredits = gradedCredits;
   api.cgpaPlan = cgpaPlan;
   api.latestSemester = latestSemester;

@@ -78,6 +78,9 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
 - Result (`result.aspx`): CU letters A+ 10, A 9, B+ 8, B 7, C+ 6, C 5, D 4, F 0
   reproduce real SGPAs and CGPA; "Qualified" carries no grade point. CU's split is
   theory 40/60, practical 60/40; hybrid and Aptitude/Soft Skills have none.
+- A new semester shows under Result Type "Session" (Dec-2026, Regular, Show Result: two
+  postbacks) before Final lists it, with no SGPA or CGPA and with internal and external
+  marks before the credits. `joinSession` keeps it marked `session` until Final has it.
 - GPA calculator (`gpa-view.js`, maths in `marks-model.js`: `sgpaOf`, `pastOf`,
   `gpaOutlook`, `gpaSeed`): no request; what is typed is `gpaCalc` in storage.local, a
   STUDENT_KEY. Typing patches only `[data-gpa-out]` nodes (`patchGpa`) so the caret stays.

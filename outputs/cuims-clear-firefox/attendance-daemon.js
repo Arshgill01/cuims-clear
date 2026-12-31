@@ -873,14 +873,25 @@
       return wanted > Number(saved.savedAt || 0) && wanted > Number(saved.triedAt || 0);
     }
 
-    async function saveResult(state, read, tried) {
-      if (!read.semesters.length && read.cgpa == null && state.attendanceResult?.semesters?.length) {
+    // `session`: what the newest exam session's view showed, if it was read.
+    // `open`: that view could not be read, so the ask still stands.
+    async function saveResult(state, read, tried, { session = null, open = false } = {}) {
+      const saved = state.attendanceResult;
+      const empty = !read.semesters.length && read.cgpa == null && saved?.semesters?.length;
+      if (empty && !session?.semesters.length) {
         const kept = { ...state.attendanceResult, ...(tried ? { triedAt: now() } : {}) };
         state.attendanceResult = kept;
         if (tried) await storage.set({ attendanceResult: kept });
         return kept;
       }
-      const next = { cgpa: read.cgpa, semesters: read.semesters, savedAt: now(), triedAt: tried ? now() : Number(state.attendanceResult?.triedAt || 0) };
+      const next = {
+        ...root.CuimsMarks.joinSession(empty ? saved : read, saved, session),
+        savedAt: open ? Number(saved?.savedAt || 0) : now(),
+        triedAt: tried ? now() : Number(saved?.triedAt || 0),
+      };
+      const held = session?.semesters.at(-1)?.sem;
+      if (held) next.session = { id: session.id, sem: held };
+      else if (saved?.session) next.session = saved.session;
       state.attendanceResult = next;
       await storage.set({ attendanceResult: next });
       return next;
@@ -889,10 +900,16 @@
     async function readResultPage(state, request, onStep) {
       await onStep("Reading your grades…");
       try {
-        const read = await client.readResult(request);
+        let id = "";
+        const { final, session, error } = await client.readResult(request, (read) => (id = root.CuimsMarks.sessionToRead(state.attendanceResult, read, now())));
         await markPageServed(state);
         await noteShape("result", true);
-        return { result: await saveResult(state, read, true), outcome: "ok" };
+        if (!error) return { result: await saveResult(state, final, true, { session: session && { ...session, id } }), outcome: "ok" };
+        const busy = error.code === "portal-busy";
+        const outcome = busy ? "" : await optionalOutcome(state, error);
+        const result = await saveResult(state, final, outcome === "failed", { open: true });
+        if (busy) throw error;
+        return { result, outcome };
       } catch (error) {
         if (error.code === "portal-busy") throw error;
         const outcome = await optionalOutcome(state, error);
@@ -904,11 +921,22 @@
       }
     }
 
-    async function readResultUpdate(html) {
+    // `view` is "session" for a session's result, which only ever adds a
+    // semester newer than Final's: any session can be opened there.
+    async function readResultUpdate(html, view) {
       const read = root.CuimsMarks?.parseResultPage(html);
       if (!read || (!read.semesters.length && read.cgpa == null)) return null;
       await noteShape("result", true);
-      return saveResult(await storage.get(DEFAULTS), read, false);
+      const state = await storage.get(DEFAULTS);
+      if (view !== "session") return saveResult(state, read, false);
+      const saved = state.attendanceResult;
+      // Without Final's semesters, a CGPA from this one alone would be wrong.
+      if (!saved?.semesters?.length && !read.semesters.every((sem) => sem.sem === 1)) return null;
+      const joined = root.CuimsMarks.joinSession(saved, saved, read);
+      if (!joined.semesters.some((sem) => sem.session && read.semesters.some((entry) => entry.sem === sem.sem))) return null;
+      const next = { ...saved, ...joined, savedAt: now() };
+      await storage.set({ attendanceResult: next });
+      return next;
     }
 
     // ---- My Courses and Lecture Plan (credits) ----
@@ -1371,8 +1399,8 @@
       return exclusive(() => readExamMarksUpdate(html));
     }
 
-    function ingestResultPage(html) {
-      return exclusive(() => readResultUpdate(html));
+    function ingestResultPage(html, view) {
+      return exclusive(() => readResultUpdate(html, view));
     }
 
     function ingestCoursesPage(rows) {
