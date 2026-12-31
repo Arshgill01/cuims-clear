@@ -1212,20 +1212,22 @@ function shareMarksPage() {
 }
 
 // Opening Result on CUIMS hands the grades to the Marks tab: the semesters'
-// table and the CGPA only, never the name, photo or UID beside them.
+// table and the CGPA only, never the name, photo or UID beside them. A new
+// semester is out under Result Type "Session" before Final lists it.
 let resultShared = null;
 function shareResultPage() {
   if (!isTopFrame() || !/\/result\.aspx$/i.test(location.pathname)) return;
   const sel = document.querySelector('select[id$="_ddlResultType"]');
-  if (sel && sel.value && !/^final$/i.test(sel.value.trim())) return;
+  const view = sel?.value ? sel.value.trim().toLowerCase() : "final";
+  if (view !== "final" && view !== "session") return;
   const grid = document.querySelector('table[id$="_dlResult"]');
-  const cgpa = document.querySelector('span[id$="_lblCGPA"]');
+  const cgpa = view === "final" ? document.querySelector('span[id$="_lblCGPA"]') : null;
   if (!grid) return;
   const text = `${cgpa?.textContent || ""}|${grid.textContent}`;
   if (text === resultShared) return;
   resultShared = text;
   try {
-    chrome.runtime.sendMessage({ type: "cuims-clear:result-page", html: (cgpa ? cgpa.outerHTML : "") + grid.outerHTML });
+    chrome.runtime.sendMessage({ type: "cuims-clear:result-page", view, html: (cgpa ? cgpa.outerHTML : "") + grid.outerHTML });
   } catch {}
 }
 

@@ -35,6 +35,15 @@
     return fields;
   }
 
+  // A <select>'s options, by the select's name.
+  function selectOptions(html, name) {
+    for (const [, tag, body] of String(html || "").matchAll(/(<select\b[^>]*>)([\s\S]*?)<\/select>/gi)) {
+      if (attr(tag, "name") !== name) continue;
+      return [...body.matchAll(/(<option\b[^>]*>)([^<]*)/gi)].map(([, option, label]) => ({ value: attr(option, "value") ?? label.trim(), label: label.trim() }));
+    }
+    return [];
+  }
+
   function formAction(html) {
     const tag = String(html || "").match(/<form\b[^>]*>/i)?.[0];
     return tag ? attr(tag, "action") || "" : "";
@@ -432,6 +441,7 @@
   api.stripTags = stripTags;
   api.hiddenFields = hiddenFields;
   api.formAction = formAction;
+  api.selectOptions = selectOptions;
   api.captchaSrc = captchaSrc;
   api.isUidStep = isUidStep;
   api.isPasswordStep = isPasswordStep;

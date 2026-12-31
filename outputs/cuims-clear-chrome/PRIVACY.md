@@ -97,7 +97,8 @@ or lending. The developer does not have access to your portal data.
 ## Grades, LMS deadlines and the attendance cards
 
 - **Grades.** The first time the Marks tab opens, or on Read grades, the extension reads
-  the student's own Result page on CUIMS once, paced like Marks View; opening Result on
+  the student's own Result page on CUIMS once, paced like Marks View, and then that page's
+  Session view for a newer semester CUIMS has not added to it yet; opening either on
   CUIMS hands it over without a request. Only each semester's subjects, credits, grades,
   SGPA and the CGPA are kept, in local extension storage; the name, photo and other
   details on that page are not. The SGPA a semester needs is worked out on the device.

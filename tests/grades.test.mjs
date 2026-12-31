@@ -103,18 +103,20 @@ test("Result is read once when the Marks tab asks, paced like Marks View, and a 
   let time = MONDAY_11;
   const bg = A.createDaemon({ storage, fetchImpl: server.fetchImpl, solveCaptcha: async () => "Ab12", now: () => time, sleep: async (ms) => (time += ms) });
   await bg.refresh("manual");
-  assert.equal(server.state.requests.filter((line) => /result\.aspx/i.test(line)).length, 1);
+  assert.equal(server.state.requests.filter((line) => /^GET \/result\.aspx/i.test(line)).length, 1);
   assert.equal(storage.data.attendanceResult.cgpa, 8.28);
   assert.equal(storage.data.attendanceResult.semesters.length, 2);
   assert.ok(storage.data.cuimsPageShapes.result.okAt > 0);
 
+  const asked = () => server.state.requests.filter((line) => /result\.aspx/i.test(line)).length;
+  const before = asked();
   time += 5 * 60_000;
   await bg.refresh("manual");
-  assert.equal(server.state.requests.filter((line) => /result\.aspx/i.test(line)).length, 1, "not again until asked");
+  assert.equal(asked(), before, "not again until asked");
 
   const handed = await bg.ingestResultPage('<span id="x_lblCGPA">8.31</span>' + fixture("result.html").match(/<table cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_wucResult1_dlResult"[\s\S]*?<\/table>\s*<\/div>\s*<\/td>\s*<\/tr>\s*<\/tbody><\/table>/)[0]);
   assert.equal(handed.cgpa, 8.31);
-  assert.equal(server.state.requests.filter((line) => /result\.aspx/i.test(line)).length, 1);
+  assert.equal(asked(), before);
 });
 
 test("an open Result page hands over the grades and the CGPA only, once per change", () => {

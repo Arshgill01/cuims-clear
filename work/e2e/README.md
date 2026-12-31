@@ -83,6 +83,10 @@ Medical Leave, Result, Date Sheet and LMS deadlines, live with the `.env` login
   answer for building fixtures. Raw pages hold personal data (name, UID, photo, reasons):
   keep `OUT` outside the repository and delete it once fixtures are hand-built.
 
+- `OUT=/tmp/dir node work/e2e/capture-result-session.mjs`: Result as it opens and its
+  Session view (Result Type, the newest session, Show Result), for the same purpose and
+  with the same care.
+
 1.2.0 end to end, live with the `.env` login (one session; its pages and the extension's
 own paced reads count towards CUIMS's limit, so run it at most once a sitting):
 
