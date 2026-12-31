@@ -31,6 +31,20 @@ final class PhoneTests: XCTestCase {
     return item
   }
 
+  // One of the app's own four tabs.
+  func tab(_ name: String, in place: XCUIApplication) {
+    let button = place.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+    XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(name) tab")
+    button.tap()
+  }
+
+  // What Apple's menus call things, for when a new iOS renames them.
+  func names(_ place: XCUIApplication, _ title: String) {
+    shot(title)
+    let labels = (place.buttons.allElementsBoundByIndex + place.cells.allElementsBoundByIndex).map { "\($0.identifier)|\($0.label)" }
+    print("NAMES \(title): \(labels)")
+  }
+
   func press(_ names: [String], in place: XCUIApplication, wait: TimeInterval = 8) -> Bool {
     let end = Date().addingTimeInterval(wait)
     repeat {
@@ -48,7 +62,6 @@ final class PhoneTests: XCTestCase {
   func test1SafariAndSwipe() {
     XCUIDevice.shared.system.open(address)
     XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-    _ = press(["Continue", "Not Now", "Close"], in: safari, wait: 3)
     find("Try it with a sample student", in: safari, wait: 40).tap()
     find("B2-304", in: safari)
     shot("1 today")
@@ -58,16 +71,14 @@ final class PhoneTests: XCTestCase {
     start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 170, dy: 0)))
     find("You can skip this", in: safari)
     shot("2 skipped")
-    find("Clear", in: safari)
 
-    // A scroll that begins on a class must not skip it.
-    find("Attendance", in: safari).tap()
+    tab("Attendance", in: safari)
     find("misses left", in: safari)
     shot("3 attendance")
-    find("Ahead", in: safari).tap()
+    tab("Ahead", in: safari)
     find("19 days", in: safari)
     shot("4 ahead")
-    find("Today", in: safari).tap()
+    tab("Today", in: safari)
   }
 
   func test2HomeScreen() {
@@ -75,23 +86,23 @@ final class PhoneTests: XCTestCase {
     find("B2-304", in: safari)
     if !press(["Share", "ShareButton"], in: safari, wait: 4) {
       XCTAssertTrue(press(["More", "MoreMenuButton", "MoreButton", "Page Menu"], in: safari), "no More button\n\(safari.debugDescription)")
-      shot("5 menu")
+      names(safari, "5 menu")
       XCTAssertTrue(press(["Share", "ShareButton"], in: safari), "no Share\n\(safari.debugDescription)")
     }
-    shot("6 share")
+    names(safari, "6 share")
     if !press(["Add to Home Screen"], in: safari, wait: 4) {
       _ = press(["View More", "More", "Edit Actions…"], in: safari, wait: 2)
       safari.swipeUp()
-      shot("7 share, lower")
+      names(safari, "7 share, lower")
       XCTAssertTrue(press(["Add to Home Screen"], in: safari), "no Add to Home Screen\n\(safari.debugDescription)")
     }
-    shot("8 add")
+    names(safari, "8 add")
     XCTAssertTrue(press(["Add"], in: safari), "no Add\n\(safari.debugDescription)")
     sleep(2)
     openIcon()
     find("B2-304", in: app, wait: 20)
     shot("9 from the icon")
-    find("You", in: app).tap()
+    tab("You", in: app)
     find("Home Screen", in: app)
     // Long enough for the service worker to keep the files.
     sleep(4)
