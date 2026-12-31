@@ -13,8 +13,8 @@ const extension = path.join(root, "outputs/cuims-clear-firefox");
 const source = path.join(root, "phone");
 const out = path.join(root, "outputs/phone");
 
-const SHARED = ["themes.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "forecast-model.js", "deadlines-model.js"];
-const OWN = ["pack.js", "qr.js", "demo.js", "day-model.js", "view.js", "app.js"];
+const SHARED = ["themes.js", "academic-calendar.js", "attendance-model.js", "attendance-view.js", "forecast-model.js", "deadlines-model.js", "phone-pack.js", "phone-qr.js"];
+const OWN = ["demo.js", "day-model.js", "view.js", "app.js"];
 
 export function build() {
   rmSync(out, { recursive: true, force: true });

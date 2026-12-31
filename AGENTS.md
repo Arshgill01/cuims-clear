@@ -24,7 +24,7 @@ Read `PRODUCT.md` and `DESIGN.md` before UI work.
 - Phone app: `phone/` is a static web app (no server, no request but its own files) built
   into `outputs/phone/` (ignored) by `scripts/build-phone.mjs`, which copies the
   extension's models in unchanged: never fork their logic. `npm run phone` serves it to
-  phones on the Wi-Fi. `pack.js` is the code a phone is handed and must never carry the
+  phones on the Wi-Fi. `phone-pack.js` (in the extension, copied in; Settings → Phone shows it as a QR code via `popup-phone.js`) is the code a phone is handed and must never carry the
   UID, password, names or CUIMS tokens. iPhones get no manifest link, so a Home Screen
   icon keeps the address with the code in it (its storage is apart from Safari's).
   `tests/ios/` drives it in a real iOS simulator on GitHub's Macs (`ios.yml`).

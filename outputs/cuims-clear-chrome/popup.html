@@ -262,6 +262,22 @@
             </fieldset>
 
             <fieldset class="settings-group">
+              <legend>Phone</legend>
+              <div class="switch-row diag-row">
+                <span>
+                  <strong>Send to phone</strong>
+                  <small>Your classes, attendance and exams in a free web app. No login needed there</small>
+                </span>
+                <button id="phone-show" class="clear-button" type="button" aria-expanded="false" aria-controls="phone-card">Show code</button>
+              </div>
+              <div id="phone-card" class="phone-card" hidden>
+                <div id="phone-qr"></div>
+                <p>Point your phone's camera at it, then open the link. Your UID and password are not in it, but your attendance is, so show it only to your own phone.</p>
+                <button id="phone-copy" class="clear-button" type="button">Copy link instead</button>
+              </div>
+            </fieldset>
+
+            <fieldset class="settings-group">
               <legend>LMS</legend>
               <label class="switch-row">
                 <span>
@@ -347,6 +363,9 @@
     <script src="celebrate.js"></script>
     <script src="rate-nudge.js"></script>
     <script src="update-check.js"></script>
+    <script src="phone-pack.js"></script>
+    <script src="phone-qr.js"></script>
+    <script src="popup-phone.js"></script>
     <script src="popup-updates.js"></script>
     <script src="popup-themes.js"></script>
     <script src="popup.js"></script>

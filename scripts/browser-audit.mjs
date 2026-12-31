@@ -571,6 +571,13 @@ async function popupAuditDriver(endpoint, seed, themes, isFirefox) {
 
     await clickTab("settings", "#academic-calendar");
     scanGlitches("st-moritz/settings");
+    document.querySelector("#phone-show").click();
+    await wait(() => document.querySelector("#phone-qr svg"), "phone QR code");
+    record(phoneLink.startsWith(`${PHONE_APP}#c=`) && !phoneLink.includes(savedLogin.uid || "-"), "settings: Send to phone makes a link");
+    record((await CuimsPhone.decode(phoneLink)).snapshot.subjects.length === seed.attendanceSnapshot.subjects.length, "settings: the code holds every subject");
+    scanGlitches("st-moritz/settings-phone");
+    document.querySelector("#phone-show").click();
+    record(document.querySelector("#phone-card").hidden && !phoneLink, "settings: Hide code takes it away");
 
     await clickTab("club", ".proxy-canvas");
     await wait(() => document.querySelector("#view-club .receipt"), "club receipt");

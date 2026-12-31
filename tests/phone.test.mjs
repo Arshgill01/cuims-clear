@@ -2,11 +2,13 @@
 // writer, and one day's classes. The sample student is invented.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { deflateRawSync } from "node:zlib";
 
 const EXT = "../outputs/cuims-clear-firefox/";
-for (const file of ["themes", "academic-calendar", "attendance-model", "attendance-view", "forecast-model", "deadlines-model"]) await import(`${EXT}${file}.js`);
-for (const file of ["pack", "qr", "demo", "day-model", "view"]) await import(`../phone/${file}.js`);
+for (const file of ["themes", "academic-calendar", "attendance-model", "attendance-view", "forecast-model", "deadlines-model", "marks-model", "phone-pack", "phone-qr"]) await import(`${EXT}${file}.js`);
+for (const file of ["demo", "day-model", "view"]) await import(`../phone/${file}.js`);
 const P = globalThis.CuimsPhone;
 const A = globalThis.CuimsAttendance;
 const at = (day, clock) => new Date(`${day}T${clock}:00+05:30`);
@@ -118,4 +120,19 @@ test("a new semester with no attendance yet still opens", () => {
   assert.match(P.views.today(P.buildDay(data, now)), /B2-304/);
   assert.match(P.views.attendance(data, now), /No subjects yet/);
   assert.match(P.views.ahead(data, now), /Nothing coming up/);
+});
+
+test("the popup sends what is saved, without what is past, and nothing before a first read", () => {
+  const context = vm.createContext({ CuimsAttendance: A, CuimsMarks: globalThis.CuimsMarks, document: { querySelector: () => null }, chrome: { storage: { onChanged: { addListener() {} } } } });
+  vm.runInContext(readFileSync(new URL(`${EXT}popup-phone.js`, import.meta.url), "utf8"), context);
+  const { snapshot, deadlines } = P.demo();
+  const stored = { attendanceSnapshot: snapshot, attendanceGoal: "strict", academicCalendar: "auto", theme: "clear", lmsDeadlines: { events: deadlines } };
+  const data = context.phoneData(stored, { uid: "24BCA10000", today: "2027-02-10", now: deadlines[1].due });
+  assert.deepEqual(data.snapshot.exams.map((exam) => exam.day), ["2027-02-10", "2027-02-11", "2027-02-12"]);
+  assert.deepEqual(data.deadlines.map((item) => item.name), ["Mini project proposal"]);
+  assert.deepEqual([data.goal, data.calendar, data.gpa], ["strict", "uic", null]);
+  const result = { cgpa: 8, semesters: [{ sem: 1, sgpa: 8, courses: [{ code: "24SMT-101", title: "Calculus", credits: 4, grade: "B+" }] }] };
+  const { cgpa, sgpa, sem } = context.phoneData(stored, { result }).gpa;
+  assert.deepEqual([cgpa, sgpa, sem], [8, 8, 1]);
+  assert.equal(context.phoneData({ attendanceSnapshot: null }), null);
 });

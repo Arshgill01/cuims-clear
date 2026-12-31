@@ -140,9 +140,15 @@ or lending. The developer does not have access to your portal data.
 - **Page changes.** When a CUIMS page no longer has the controls the extension knows, it
   keeps that page's structure (element ids, title and number of tables; no text or
   values) locally so Copy details can include it in a report the student chooses to send.
+- **Send to phone.** Settings can show the saved attendance, timetable with rooms, exam
+  dates, LMS deadlines, CGPA, goal and theme as a QR code or link for CUIMS Clear's phone
+  web app. The UID, password, names and CUIMS tokens are not in it. The code is made on the
+  device only when the student presses Show code, and it sits after the # of the link,
+  which browsers do not send to the site. The phone keeps it in its own browser storage;
+  the app has no server or analytics. Anyone given the code or link can read what it holds.
 
 None of this is sent to the developer or anywhere else.
 
 Contact: arshgill6120@gmail.com
 
-Last updated: 4 December 2026.
+Last updated: 31 December 2026.

@@ -666,6 +666,31 @@ input[role="switch"]:disabled {
   opacity: 0.45;
 }
 
+.phone-card {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.phone-card .qr {
+  display: block;
+  width: 320px;
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+#phone-qr {
+  width: 100%;
+}
+
+.phone-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
 .settings-note {
   margin: 14px 0 0;
   color: var(--muted);
