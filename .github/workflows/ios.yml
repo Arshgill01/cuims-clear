@@ -46,13 +46,13 @@ jobs:
           echo $! > server.pid
           curl --retry 20 --retry-connrefused --retry-delay 1 -sf -o /dev/null http://localhost:8790/
           set -o pipefail
-          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath online.xcresult -only-testing:PhoneTests/PhoneTests/test1SafariAndSwipe -only-testing:PhoneTests/PhoneTests/test2HomeScreen 2>&1 | tee online.log | grep -E "Test Case|error:|\*\*"
+          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath online.xcresult -only-testing:PhoneTests/PhoneTests/test1SafariToHomeScreen 2>&1 | tee online.log | grep -E "Test Case|error:|\*\*"
       - name: The icon with the server gone
         run: |
           kill "$(cat server.pid)"
           ! curl -s -o /dev/null http://localhost:8790/
           set -o pipefail
-          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath offline.xcresult -only-testing:PhoneTests/PhoneTests/test3Offline 2>&1 | tee offline.log | grep -E "Test Case|error:|\*\*"
+          xcodebuild test-without-building -project Clear.xcodeproj -scheme PhoneTests -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath offline.xcresult -only-testing:PhoneTests/PhoneTests/test2Offline 2>&1 | tee offline.log | grep -E "Test Case|error:|\*\*"
       - name: Screenshots
         if: always()
         run: |

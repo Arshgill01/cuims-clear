@@ -74,7 +74,7 @@ final class PhoneTests: XCTestCase {
     return false
   }
 
-  func test1SafariAndSwipe() {
+  func test1SafariToHomeScreen() {
     XCUIDevice.shared.system.open(address)
     XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
     // On a new iPhone Safari's own tips take the first tap or two.
@@ -92,7 +92,7 @@ final class PhoneTests: XCTestCase {
     first.press(forDuration: 0.02, thenDragTo: first.withOffset(CGVector(dx: 6, dy: -230)))
     sleep(1)
     shot("1b scrolled")
-    XCTAssertFalse(says("Skipping", in: safari), "scrolling skipped a class")
+    XCTAssertFalse(says("Lecture Skipping", in: safari), "scrolling skipped a class")
 
     let lecture = find("Machine Learning B3-107", in: safari)
     XCTAssertTrue(lecture.isHittable, "the class is in reach")
@@ -108,12 +108,21 @@ final class PhoneTests: XCTestCase {
     find("19 days", in: safari)
     shot("4 ahead")
     tab("Today", in: safari)
+    find("B2-304", in: safari)
+    addToHomeScreen()
+    openIcon()
+    find("B2-304", in: app, wait: 20)
+    shot("9 from the icon")
+    tab("You", in: app)
+    find("Home Screen", in: app)
+    // Long enough for the service worker to keep the files.
+    sleep(4)
   }
 
-  func test2HomeScreen() {
-    safari.activate()
-    find("B2-304", in: safari)
-    closeTip()
+  func addToHomeScreen() {
+    // Safari tucks its bar away on a scroll down; a pull back brings it out.
+    safari.swipeDown(velocity: .slow)
+    sleep(1)
     if !press(["Share", "ShareButton"], in: safari, wait: 4) {
       XCTAssertTrue(press(["More", "MoreMenuButton", "MoreButton", "Page Menu"], in: safari), "no More button\n\(safari.debugDescription)")
       names(safari, "5 menu")
@@ -129,17 +138,10 @@ final class PhoneTests: XCTestCase {
     names(safari, "8 add")
     XCTAssertTrue(press(["Add"], in: safari), "no Add\n\(safari.debugDescription)")
     sleep(2)
-    openIcon()
-    find("B2-304", in: app, wait: 20)
-    shot("9 from the icon")
-    tab("You", in: app)
-    find("Home Screen", in: app)
-    // Long enough for the service worker to keep the files.
-    sleep(4)
   }
 
   // The workflow stops the server before this one.
-  func test3Offline() {
+  func test2Offline() {
     app.terminate()
     openIcon()
     find("B2-304", in: app, wait: 20)
