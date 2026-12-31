@@ -62,7 +62,12 @@ final class PhoneTests: XCTestCase {
   func test1SafariAndSwipe() {
     XCUIDevice.shared.system.open(address)
     XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 30))
-    find("Try it with a sample student", in: safari, wait: 40).tap()
+    // On a new iPhone Safari's own tips take the first tap or two.
+    let sample = find("Try it with a sample student", in: safari, wait: 40)
+    for _ in 0..<4 where sample.exists {
+      if sample.isHittable { sample.tap() }
+      _ = sample.waitForNonExistence(timeout: 4)
+    }
     find("B2-304", in: safari)
     shot("1 today")
 
