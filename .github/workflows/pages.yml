@@ -1,0 +1,40 @@
+# Publishes the phone app (scripts/build-phone.mjs) to GitHub Pages. Static
+# files only: a student's data stays after the # of their own link.
+name: Phone app on Pages
+
+on:
+  push:
+    branches: [main, feat/phone-app]
+    paths:
+      - "phone/**"
+      - "outputs/cuims-clear-firefox/**"
+      - "scripts/build-phone.mjs"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/phone.test.mjs
+      - run: node scripts/build-phone.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: outputs/phone
+      - id: deploy
+        uses: actions/deploy-pages@v4
