@@ -31,6 +31,21 @@ final class PhoneTests: XCTestCase {
     return item
   }
 
+  func says(_ text: String, in place: XCUIApplication) -> Bool {
+    place.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch.exists
+  }
+
+  // Safari's "View Bookmarks" tip hangs off the ••• button, covers the page and
+  // is invisible to the test tools: its cross is pressed by where it sits.
+  func closeTip() {
+    let more = safari.buttons["MoreMenuButton"]
+    guard more.waitForExistence(timeout: 5) else { return }
+    for _ in 0..<3 where !more.isHittable {
+      more.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).withOffset(CGVector(dx: 21, dy: -195)).tap()
+      sleep(1)
+    }
+  }
+
   // One of the app's own four tabs.
   func tab(_ name: String, in place: XCUIApplication) {
     let button = place.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
@@ -69,9 +84,18 @@ final class PhoneTests: XCTestCase {
       _ = sample.waitForNonExistence(timeout: 4)
     }
     find("B2-304", in: safari)
+    closeTip()
     shot("1 today")
 
-    let lecture = find("Machine Learning", in: safari)
+    // A scroll that begins on a class must not skip it.
+    let first = find("Operating Systems B2-304", in: safari).coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+    first.press(forDuration: 0.02, thenDragTo: first.withOffset(CGVector(dx: 6, dy: -230)))
+    sleep(1)
+    shot("1b scrolled")
+    XCTAssertFalse(says("Skipping", in: safari), "scrolling skipped a class")
+
+    let lecture = find("Machine Learning B3-107", in: safari)
+    XCTAssertTrue(lecture.isHittable, "the class is in reach")
     let start = lecture.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
     start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 170, dy: 0)))
     find("You can skip this", in: safari)
@@ -89,6 +113,7 @@ final class PhoneTests: XCTestCase {
   func test2HomeScreen() {
     safari.activate()
     find("B2-304", in: safari)
+    closeTip()
     if !press(["Share", "ShareButton"], in: safari, wait: 4) {
       XCTAssertTrue(press(["More", "MoreMenuButton", "MoreButton", "Page Menu"], in: safari), "no More button\n\(safari.debugDescription)")
       names(safari, "5 menu")
